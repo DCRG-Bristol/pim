@@ -2,8 +2,7 @@ function url = handleCustomUrl(url, releaseTag)
 % Prepare a url for downloading as a zip.
 %   - GitHub repo urls ending in .git become <repo>/zipball/<tag|branch|hash>
 %     (default branch if no release tag is given)
-%   - GitHub zipball/api urls are left alone
-%   - anything else (File Exchange) gets ?download=true appended
+%   - anything else is assumed to point straight at a zip file and is left alone
 
 arguments
     url string
@@ -21,8 +20,6 @@ if endsWith(url, ".git")
         ref = releaseTag;
     end
     url = url + "/zipball/" + ref;
-elseif ~contains(url, "github.com") && ~contains(url, "?download=true")
-    url = url + "?download=true";
 end
 
 end

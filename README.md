@@ -1,6 +1,6 @@
 # Package Installer for Matlab (pim)
 
-A simple package manager for Matlab (inspired by [pip](https://github.com/pypa/pip)). Downloads packages from Matlab Central's File Exchange, GitHub repositories, or any other url pointing to a .zip file.
+A simple package manager for Matlab (inspired by [pip](https://github.com/pypa/pip)). Downloads packages from GitHub repositories (by name or url), local folders, or any other url pointing to a .zip file. Matlab Central's File Exchange is not supported: most entries link to a GitHub repository, so install from that.
 
 This has been slightly edited to suite the style used in the dcrg repositories.
 
@@ -10,7 +10,8 @@ Download/clone this repo and add it to your Matlab path. To persevre this after 
 
 - `pim install [package-name]`: install package by name
 - `pim uninstall [package-name]`: remove package, if installed
-- `pim freeze`: lists all packages currently installed
+- `pim update [package-name]`: reinstall a package (or all packages) to get the latest version
+- `pim freeze`: lists all packages currently installed, as a requirements file
 - `pim init`: adds all installed packages to path (run when Matlab starts up)
 - `pim clear`: clears all installed packages
 
@@ -18,7 +19,7 @@ Download/clone this repo and add it to your Matlab path. To persevre this after 
 
 ### Install a single package
 
-__Install (searches FileExchange and Github):__
+__Install (searches Github):__
 
 ```
 >> pim install export_fig
@@ -63,12 +64,12 @@ __Search without installing:__
 __Install from a url:__
 
 ```
->> pim install covidx -u https://www.mathworks.com/matlabcentral/fileexchange/76213-covidx
+>> pim install export_fig -u https://github.com/altmany/export_fig.git
 ```
-OR:
+OR a url pointing straight at a zip file:
 
 ```
->> pim install export_fig -u https://github.com/altmany/export_fig.git
+>> pim install my_package -u https://example.com/my_package.zip
 ```
 
 (Note that when specifying Github repo urls you must add the '.git' to the url.)
@@ -81,11 +82,35 @@ __Install local package:__
 
 The above will copy `path/to/package` into the default install directory. To skip the copy, add `-e` to the above command.
 
+The name can be left out when you give a folder or url: `pim install -u path/to/package --local -e` uses the name in the package's `version.txt` (see below), or else the folder's name. The same works for urls: the name comes from the downloaded package's `version.txt`, or else the repository or file name (`pim install -u https://github.com/owner/baff.git` installs `baff`).
+
 __Overwrite existing packages:__
 
 ```
 >> pim install matlab2tikz --force
 ```
+
+Without `--force`, pim leaves an installed package alone and tells you if it was installed at a different tag than the one you asked for. If a replacement fails, the previous copy is put back.
+
+__Update packages:__
+
+```
+>> pim update matlab2tikz
+>> pim update
+```
+
+This downloads the package again from where it came from (for packages installed by name, it looks for the newest release), keeping the same tag. With no name, every installed package is updated. Packages installed with `-e` run from your own folder, so there is nothing to update.
+
+__See what a command would do:__
+
+```
+>> pim install matlab2tikz --dry-run
+>> pim update --dry-run
+>> pim uninstall matlab2tikz --dry-run
+>> pim clear --dry-run
+```
+
+`--dry-run` lists what would be downloaded, removed or added to the path, and changes nothing. `uninstall` and `clear` always list what they will remove (and whether the folder is deleted or kept) before asking you to confirm.
 
 __Install/uninstall packages in a specific directory:__
 
@@ -101,9 +126,35 @@ Note that the default installation directory is a hidden per-user folder (see be
 >> pim install -i /Users/mobeets/example/requirements.txt
 ```
 
-Specifying a requirements file lets you install or search for multiple packages at once. See 'requirements-example.txt' for an example. Make sure to provide an absolute path to the file!
+Specifying a requirements file lets you install multiple packages at once. See 'requirements-example.txt' for an example. Make sure to provide an absolute path to the file!
 
-To automatically confirm installation without being prompted, set `--force`.
+To automatically confirm the list of installations without being prompted, set `--approve` (packages that are already installed are skipped). `--force` also confirms, and replaces packages that are already installed.
+
+__Saving what you have installed:__
+
+```
+>> pim freeze
+>> pim freeze -o requirements.txt
+```
+
+`pim freeze` prints your installed packages as a requirements file (one `name -u url -t tag` line each, with `--local` lines for local folders), and `-o` writes it to a file. `pim install -i requirements.txt` installs the same packages again, on this or another computer. Packages installed by name are written with the url of the release that was found, so they are reinstalled at the same version.
+
+## Package names and version.txt
+
+pim identifies a package by its name (what you type to uninstall it). A package can say what it is called in its `version.txt`, which has the version on line 1 and, optionally, the name on line 2:
+
+```
+0.1.0.8
+baff
+```
+
+Keeping the version on line 1 means code that reads only the first line (e.g. a `get_version` function) keeps working. The name is one word (letters, digits, `_`, `-` or `.`, starting with a letter). A file that doesn't look like this is ignored, and pim never guesses.
+
+- When you leave the name out, a local folder is installed under the name in its `version.txt`, or failing that the folder's own name. pim tells you which it used.
+- If you do type a name that differs from the one in `version.txt`, your name is used and pim warns you. pim also warns if two installed packages go by the same name.
+- Names ignore case (`Baff` and `baff` are the same package), like Windows folders.
+- For a package installed in place (`-e`), the name is read from `version.txt` each time pim runs.
+- For a url, pim downloads the package first and then takes the name from its `version.txt`. If there is no name there it uses the repository or file name from the url (and says so). So `pim install -u https://github.com/owner/some-repo.git` installs under whatever name the package gives itself, even if the repository is called something else. Downloads go into a temporary `.pim-staging-*` folder first, so an existing copy is only replaced once the new one has arrived.
 
 ## What it does
 
@@ -113,10 +164,21 @@ If you restart Matlab, you'll want to run `pim init` to re-add all the folders i
 
 ## Troubleshooting
 
-Because there's no standard directory structure for a Matlab package, automatically adding paths can get a bit messy. When pip downloads a package, it adds a single folder within that package to your Matlab path. If there are no `*.m` files in the package's base directory, it looks in folders called 'bin', 'src', 'lib', or 'code' instead. You can specify the name of an internal directory by passing in an `-n` or `internaldir` argument. To install a package without modifying any s, set `--nos`. Or to add _all_ subfolders in a package to the , set `--alls`.
+Because there's no standard directory structure for a Matlab package, automatically adding paths can get a bit messy. pim picks the folders to add to your Matlab path in this order:
 
-pim keeps track of the packages it's downloaded in a file called `pim.mat`, within each installation directory.
+1. the folder given with `-n <folder>` (or `internal-dir`) when installing
+2. the folders listed in the package's `pathlist.txt` (one per line, relative to the package folder)
+3. the package folder itself, if it contains `*.m` files
+4. otherwise the first of 'bin', 'src', 'lib', 'code' or 'tbx' that contains `*.m` files
+
+To install a package without modifying the path, set `--no-paths`. Or to add _all_ subfolders in a package to the path, set `--all-paths`.
+
+For a package installed in place with `--local -e`, this is worked out again every time pim runs (so `pim init` picks up edits to your `pathlist.txt`). For a package pim copied or downloaded, it is decided at install time: run `pim update <name>` after changing the source.
+
+`pim init` also takes folders off the path that are inside an installed package's folder but are no longer wanted (for example, a folder you removed from `pathlist.txt`). Folders outside your packages, such as ones you added yourself, are never touched. `pim init --dry-run` lists what it would remove.
+
+pim keeps track of the packages it's downloaded in your Matlab preferences.
 
 ## Requirements
 
-pim should work cross-platform on versions Matlab 2014b and later.
+pim needs Matlab R2021a or later (tested on R2025a to R2026b, including with `-nojvm`) and works on Windows, macOS and Linux. Installing from non-GitHub `.git` urls needs `git` on your path.

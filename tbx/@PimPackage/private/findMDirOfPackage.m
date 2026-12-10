@@ -39,7 +39,7 @@ end
         end
     end
     warning('Could not find a folder with .m files. No folders were added to the path.');
-    fprintf('You can manually specify which folder to add to the path by running:\n   >> pim set %s -n [foldername]\nThe following are internal folder names that you can add with this command:\n', package.name);
+    fprintf('You can specify which folder to add to the path by installing again with -n:\n   >> pim install %s -n [foldername] --force\nThe following are internal folder names that you can add with this option:\n', package.name);
     dispTree(package.installDir);
 end
 

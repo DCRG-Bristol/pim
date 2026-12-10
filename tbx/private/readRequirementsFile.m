@@ -26,15 +26,6 @@ function readRequirementsFile(fileName, opts)
         end
 
         % if args are specified inside file, don't allow specifying w/ opts
-        % if (                                                                ...
-        %     opts.force                                                      ...
-        %     && (...
-        %         ~isempty(strfind(line, ' --force'))                         ...
-        %         || ~isempty(strfind(line, ' -f'))                           ...
-        %     )                                                               ...
-        % )
-        %     error('Cannot set ''--%s'' when ''--in-file'' is supplied.', 'force'));
-        % end
         if opts.noPaths && ~isempty(strfind(line, ' --no-paths'))
             error('Cannot set ''--%s'' when ''--in-file'' is supplied.', 'no-paths');
         end
@@ -80,6 +71,9 @@ function readRequirementsFile(fileName, opts)
             if opts.force
                 cmd = cmd + " --force";
             end
+            if opts.dryRun
+                cmd = cmd + " --dry-run";
+            end
             if opts.noPaths
                 cmd = cmd + " --no-paths";
             end
@@ -101,31 +95,15 @@ function readRequirementsFile(fileName, opts)
     for ii = 1:numel(cmds)
         fprintf('    pim %s %s\n', opts.action, cmds{ii});
     end
-    if ~opts.force && ~pimutil.confirm() % otherwise, auto-approve the below
+    if ~(opts.force || opts.approve || opts.dryRun) && ~pimutil.confirm() % otherwise, auto-approve the below
         fprintf('Forget I asked.\n');
         return;
     end
 
     % run all
     for ii = 1:numel(cmds)
-        % deal with "strings"
-        cmd = strsplit(cmds{ii});
-        jj = 1;
-        while jj<length(cmd)
-            if startsWith(cmd{jj},'"')
-                for k = 1:length(cmd)
-                    if endsWith(cmd{k},'"')
-                        cmd{jj} = strjoin(cmd(jj:k),' ');
-                        cmd = cmd([1:jj,k+1:end]);
-                        break
-                    end
-                    if k == length(cmd)
-                        error('I am confused')
-                    end
-                end
-            end
-            jj = jj + 1;
-        end
+        % split on spaces, but keep "quoted values" (paths with spaces) together
+        cmd = cellstr(regexp(cmds{ii}, '"[^"]*"|\S+', 'match'));
         % run
         pim(opts.action, cmd{:});
     end
