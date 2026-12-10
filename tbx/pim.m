@@ -63,7 +63,9 @@ function pim(action, varargin)
 % the following optional arguments are available:
 %
 % name-value arguments:
-%   url (-u): optional; if does not exist, must search
+%   url (-u): optional; if not given, pim searches GitHub for the name. It can
+%     also be a folder on this computer, which is used where it is (so edits
+%     take effect at once, and uninstalling never deletes it)
 %   infile (-i): if set, will run pim on all packages listed in file
 %   outfile (-o): file for 'pim freeze' to write to
 %   install-dir (-d): where to install package
@@ -81,8 +83,8 @@ function pim(action, varargin)
 %     without changing anything
 %   --no-paths: no paths are added after installing (default if -c is specified)
 %   --all-paths: add path to all subfolders in package
-%   --local: url is a path to a local directory to install (add '-e' to not copy)
-%   --use-local (-e): skip copy operation during local install
+%   --copy: copy a local folder given with -u into pim's install folder, instead
+%     of using it where it is
 %
 % For more help, or to report an issue, see <a href="matlab:
 % web('https://github.com/mobeets/mpm')">the pim Github page</a>.
@@ -209,19 +211,25 @@ end
 function freezePackages(opts)
 % list installed packages as lines of a requirements file, so that
 % 'pim install -i <file>' installs them again
-lines = "% Packages installed by pim. Install them again with: pim install -i <this file>";
-if isempty(opts.meta)
-    lines(end+1) = "% (no packages installed)";
-end
+lines = strings(0);
 for ii = 1:numel(opts.meta)
     lines(end+1) = opts.meta(ii).toRequirementsLine(opts.installDir); %#ok<AGROW>
 end
 
 if opts.outFile == ""
+    % on screen: just the lines (so they can be copied into a file)
+    if isempty(lines)
+        fprintf('%% (no packages installed)\n');
+    end
     for ii = 1:numel(lines)
         fprintf('%s\n', lines(ii));
     end
     return;
+end
+% a saved file says what it is
+lines = ["% Packages installed by pim. Install them again with: pim install -i <this file>" lines];
+if isempty(opts.meta)
+    lines(end+1) = "% (no packages installed)";
 end
 fid = fopen(opts.outFile, 'w');
 if fid < 0
@@ -533,6 +541,10 @@ try
     [dpkg, dopts] = PimOpts.Default();
     [dpkg, dopts] = dopts.Parse(dpkg, 'install', args{:});
     validateArgs(dpkg, dopts);
+    if dopts.localInstall
+        error('pim:dependencyFolder', ['its url is a folder on this computer, which a package''s ' ...
+            'requirements.txt can''t ask for. Use a url, or install the folder yourself.']);
+    end
     dopts.meta = getMetadata();
     chooseName(dpkg, dopts);
     isOk = installPackage(dpkg, dopts);

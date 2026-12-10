@@ -32,18 +32,6 @@ function readRequirementsFile(fileName, opts)
         if opts.addAllDirsToPath && ~isempty(strfind(line, ' --all-paths'))
             error('Cannot set ''--%s'' when ''--in-file'' is supplied.', 'all-paths');
         end
-        if opts.localInstall && ~isempty(strfind(line, ' --local'))
-            error('Cannot set ''--%s'' when ''--in-file'' is supplied.', 'local');
-        end
-        if (                                                                ...
-            opts.localInstallUseLocal ...
-            && (                                                            ...
-                ~isempty(strfind(line, '--use-local'))                      ...
-                || ~isempty(strfind(line, ' -e'))                           ...
-            )                                                               ...
-        )
-            error('Cannot set ''--%s'' when ''--in-file'' is supplied.', 'use-local');
-        end
 
         % check if installDir set on line
         if ~isempty(strfind(line, ' -d')) || ~isempty(strfind(line, ' InstallDir '))
@@ -79,12 +67,6 @@ function readRequirementsFile(fileName, opts)
             end
             if opts.addAllDirsToPath
                 cmd = cmd + " --all-paths";
-            end
-            if opts.localInstall
-                cmd = cmd + " --local";
-            end
-            if opts.localInstallUseLocal
-                cmd = cmd + " --use-local";
             end
             cmds = [cmds cmd];
         end

@@ -10,7 +10,7 @@ function deps = readDependencies(folder)
 %
 % Lines starting with % or # are comments. The -u, -t, -n, -q, --all-paths and
 % --no-paths options are used when the package has to be installed; options
-% that would change how or where pim installs (--local, -e, -d, -c, --force, ...)
+% that would change how or where pim installs (--copy, -d, -c, --force, ...)
 % are not allowed in a file that is shipped with a package.
 %
 % DEPS is a struct array with fields name, minVersion, tag, args (options for
@@ -28,7 +28,7 @@ function deps = readDependencies(folder)
     end
     lines = splitlines(erase(string(txt), char(65279))); % byte order mark
 
-    notAllowed = ["--local" "-e" "--use-local" "-i" "--infile" "infile" "-d" "--install-dir" "install-dir" ...
+    notAllowed = ["--local" "-e" "--use-local" "--copy" "-i" "--infile" "infile" "-d" "--install-dir" "install-dir" ...
         "-c" "--collection" "collection" "--force" "-f" "--approve" "--dry-run" "--debug" "-o" "--outfile" "outfile"];
     urlOptions = ["-u" "url" "--url"];
     tagOptions = ["-t" "release-tag" "--release-tag"];

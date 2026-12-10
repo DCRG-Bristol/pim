@@ -112,14 +112,14 @@ classdef InstallTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'offline'})
         function localCopy(tc)
             src = tc.makeLocalPackage('localpkg_copy');
-            tc.install('localpkg_copy', '-u', src, '--local');
+            tc.install('localpkg_copy', '-u', src, '--copy');
             tc.verifyPackageFile('localpkg_copy', 'localpkg_copy.m')
             tc.verifyNotEmpty(which('localpkg_copy'))
         end
 
         function localUseInPlace(tc)
             src = tc.makeLocalPackage('localpkg_inplace');
-            tc.install('localpkg_inplace', '-u', src, '--local', '-e');
+            tc.install('localpkg_inplace', '-u', src);
             tc.verifyNotEmpty(which('localpkg_inplace'))
             % -e must not copy anything, and uninstall must keep the source
             tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'localpkg_inplace')))
@@ -145,7 +145,7 @@ classdef InstallTest < matlab.unittest.TestCase
             addpath(other.Folder)
             tc.addTeardown(@() removeFromPath(other.Folder))
             tc.addTeardown(@() removeFromPath(fullfile(pkgDir, 'a')))
-            tc.install('pl_pkg', '-u', pkgDir, '--local', '-e');
+            tc.install('pl_pkg', '-u', pkgDir);
             tc.verifyNotEmpty(which('pl_fn_a'))
             tc.verifyEmpty(which('pl_fn_b'))
 
@@ -176,7 +176,7 @@ classdef InstallTest < matlab.unittest.TestCase
             touch(fullfile(pkgDir, 'ap_root.m'))
             touch(fullfile(pkgDir, 'x', 'y', 'ap_deep.m'))
             tc.addTeardown(@() cellfun(@removeFromPath, cellstr(strsplit(genpath(pkgDir), pathsep))))
-            tc.install('ap_pkg', '-u', pkgDir, '--local', '-e', '--all-paths');
+            tc.install('ap_pkg', '-u', pkgDir, '--all-paths');
             tc.verifyNotEmpty(which('ap_deep'))
             evalc('pim init');
             tc.verifyNotEmpty(which('ap_deep'), 'sub-folders added by --all-paths are wanted')
@@ -192,7 +192,7 @@ classdef InstallTest < matlab.unittest.TestCase
             end
             writelines("a", fullfile(pkgDir, 'pathlist.txt'))
             tc.addTeardown(@() removeFromPath(fullfile(tc.PkgDir, 'pl_copy', 'a')))
-            tc.install('pl_copy', '-u', pkgDir, '--local');
+            tc.install('pl_copy', '-u', pkgDir, '--copy');
             % editing the original doesn't change the installed copy...
             writelines("b", fullfile(pkgDir, 'pathlist.txt'))
             evalc('pim init');
@@ -208,7 +208,7 @@ classdef InstallTest < matlab.unittest.TestCase
         function localNameComesFromVersionFile(tc)
             dir_ = tc.makeNamedPackage('some_folder', "1.0.0.0" + newline + "real_name");
             tc.addTeardown(@() pim('uninstall', 'real_name', '--force'))
-            out = evalc("pim('install', '-u', dir_, '--local', '-e', '--force')");
+            out = evalc("pim('install', '-u', dir_, '--force')");
             tc.verifySubstring(out, 'from version.txt')
             tc.verifySubstring(evalc('pim freeze'), 'real_name -u')
         end
@@ -216,7 +216,7 @@ classdef InstallTest < matlab.unittest.TestCase
         function localNameFallsBackToFolderName(tc)
             dir_ = tc.makeNamedPackage('fallback_pkg', "2.0.0.0");
             tc.addTeardown(@() pim('uninstall', 'fallback_pkg', '--force'))
-            out = evalc("pim('install', '-u', dir_, '--local', '-e', '--force')");
+            out = evalc("pim('install', '-u', dir_, '--force')");
             tc.verifySubstring(out, 'No name in version.txt')
             tc.verifySubstring(evalc('pim freeze'), 'fallback_pkg -u')
         end
@@ -224,14 +224,14 @@ classdef InstallTest < matlab.unittest.TestCase
         function localWithoutVersionFileUsesFolderName(tc)
             dir_ = tc.makeNamedPackage('plain_pkg', "");
             tc.addTeardown(@() pim('uninstall', 'plain_pkg', '--force'))
-            evalc("pim('install', '-u', dir_, '--local', '-e', '--force')");
+            evalc("pim('install', '-u', dir_, '--force')");
             tc.verifySubstring(evalc('pim freeze'), 'plain_pkg -u')
         end
 
         function typedNameWinsButMismatchWarns(tc)
             dir_ = tc.makeNamedPackage('typed_pkg', "1.0" + newline + "real_typed");
             tc.addTeardown(@() pim('uninstall', 'typo_typed', '--force'))
-            tc.verifyWarning(@() pim('install', 'typo_typed', '-u', dir_, '--local', '-e', '--force'), ...
+            tc.verifyWarning(@() pim('install', 'typo_typed', '-u', dir_, '--force'), ...
                 'pim:nameMismatch')
             tc.verifySubstring(evalc('pim freeze'), 'typo_typed -u')
         end
@@ -239,10 +239,10 @@ classdef InstallTest < matlab.unittest.TestCase
         function samePackageUnderTwoNamesWarns(tc)
             d1 = tc.makeNamedPackage('dup_one', "1.0" + newline + "shared_name");
             d2 = tc.makeNamedPackage('dup_two', "1.0" + newline + "shared_name");
-            evalc("pim('install', '-u', d1, '--local', '-e', '--force')");
+            evalc("pim('install', '-u', d1, '--force')");
             tc.addTeardown(@() pim('uninstall', 'shared_name', '--force'))
             tc.addTeardown(@() pim('uninstall', 'dup_two', '--force'))
-            tc.verifyWarning(@() pim('install', 'dup_two', '-u', d2, '--local', '-e', '--force'), ...
+            tc.verifyWarning(@() pim('install', 'dup_two', '-u', d2, '--force'), ...
                 'pim:duplicateName')
         end
 
@@ -296,14 +296,14 @@ classdef InstallTest < matlab.unittest.TestCase
             tc.verifyWarning(@() pim('install', '-u', missing), 'pim:installFailed')
             tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'nope_repo')))
             tc.verifyNoStagingLeftovers()
-            tc.verifySubstring(evalc('pim freeze'), 'no packages installed')
+            tc.verifyThat(evalc('pim freeze'), matlab.unittest.constraints.ContainsSubstring('no packages installed', IgnoringCase=true))
         end
 
         function requirementsLineCanLeaveTheNameOut(tc)
             dir_ = tc.makeNamedPackage('req_noname', "1.0" + newline + "req_declared");
             tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             reqFile = fullfile(tmp.Folder, 'requirements.txt');
-            writelines("-u """ + string(dir_) + """ --local -e", reqFile)
+            writelines("-u """ + string(dir_) + """", reqFile)
             tc.addTeardown(@() pim('uninstall', 'req_declared', '--force'))
             evalc("pim('install', '-i', reqFile, '--approve')");
             tc.verifySubstring(evalc('pim freeze'), 'req_declared -u')
@@ -311,8 +311,8 @@ classdef InstallTest < matlab.unittest.TestCase
 
         function namesIgnoreCase(tc)
             src = tc.makeLocalPackage('CaseName');
-            tc.install('CaseName', '-u', src, '--local');
-            out = evalc("pim('install', 'casename', '-u', src, '--local')");
+            tc.install('CaseName', '-u', src, '--copy');
+            out = evalc("pim('install', 'casename', '-u', src, '--copy')");
             tc.verifySubstring(out, 'already installed')
         end
 
@@ -321,7 +321,7 @@ classdef InstallTest < matlab.unittest.TestCase
             tc.verifyError(@() pim('uninstall', '-f'), 'pim:noName')
             % a folder name that can't be a package name needs a typed one
             dir_ = tc.makeNamedPackage('bad name (2)', "");
-            tc.verifyError(@() pim('install', '-u', dir_, '--local', '-e'), 'pim:noName')
+            tc.verifyError(@() pim('install', '-u', dir_), 'pim:noName')
         end
     end
 
@@ -343,6 +343,63 @@ classdef InstallTest < matlab.unittest.TestCase
         function search(tc)
             out = evalc('pim search export_fig');
             tc.verifySubstring(out, 'Found url: https://api.github.com/repos/altmany/export_fig/zipball/')
+        end
+    end
+
+    %% folders: used where they are, unless --copy
+    methods (Test, TestTags = {'offline'})
+        function folderIsUsedWhereItIsByDefault(tc)
+            src = tc.makeLocalPackage('auto_inplace');
+            tc.install('auto_inplace', '-u', src);
+            p = tc.installedPackages();
+            tc.verifyTrue(p.localInstall)
+            tc.verifyTrue(p.noRmdirOnUninstall, 'pim must not delete the user''s folder')
+            tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'auto_inplace')), 'nothing was copied')
+            tc.verifyNotEmpty(which('auto_inplace'))
+        end
+
+        function copyFlagCopiesTheFolder(tc)
+            src = tc.makeLocalPackage('auto_copy');
+            tc.install('auto_copy', '-u', src, '--copy');
+            tc.verifyPackageFile('auto_copy', 'auto_copy.m')
+            tc.verifyFalse(tc.installedPackages().noRmdirOnUninstall)
+        end
+
+        function oldLocalFlagsWarnAndAreIgnored(tc)
+            src = tc.makeLocalPackage('old_flags');
+            tc.addTeardown(@() pim('uninstall', 'old_flags', '--force'))
+            tc.verifyWarning(@() pim('install', 'old_flags', '-u', src, '--local', '--force'), 'pim:deprecatedOption')
+            tc.verifyWarning(@() pim('install', 'old_flags', '-u', src, '-e', '--force'), 'pim:deprecatedOption')
+            tc.verifyWarning(@() pim('install', 'old_flags', '-u', src, '--use-local', '--force'), 'pim:deprecatedOption')
+            % ignored: still used where it is, not copied
+            tc.verifyTrue(tc.installedPackages().noRmdirOnUninstall)
+            tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'old_flags')))
+        end
+
+        function gitFolderIsStillCloned(tc)
+            tc.install('cloned', '-u', tc.GitRepo, '-t', 'v1.0.0');
+            p = tc.installedPackages();
+            tc.verifyFalse(p.localInstall)
+            tc.verifyPackageFile('cloned', 'hello.m')
+        end
+
+        function copyNeedsAFolder(tc)
+            tc.verifyError(@() pim('install', 'x', '-u', 'https://example.com/x.zip', '--copy'), ...
+                'pim:copyNeedsFolder')
+        end
+
+        function missingFolderSaysSo(tc)
+            tc.verifyWarning(@() pim('install', '-u', fullfile(tempname, 'nowhere')), 'pim:localNotFound')
+            tc.verifyEmpty(tc.installedPackages())
+        end
+
+        function freezeWritesShortFormsForFolders(tc)
+            tc.install('fz_inplace', '-u', tc.makeLocalPackage('fz_inplace'));
+            tc.install('fz_copy', '-u', tc.makeLocalPackage('fz_copy'), '--copy');
+            out = evalc('pim freeze');
+            tc.verifyThat(out, ~matlab.unittest.constraints.ContainsSubstring('--local'))
+            tc.verifyThat(out, ~matlab.unittest.constraints.ContainsSubstring('%'), 'no header comment on screen')
+            tc.verifyTrue(any(contains(splitlines(string(out)), "fz_copy -u ") & contains(splitlines(string(out)), "--copy")))
         end
     end
 
@@ -368,9 +425,9 @@ classdef InstallTest < matlab.unittest.TestCase
 
         function failedReinstallKeepsOldCopy(tc)
             src = tc.makeLocalPackage('keep_me');
-            tc.install('keep_me', '-u', src, '--local');
+            tc.install('keep_me', '-u', src, '--copy');
             missing = fullfile(tempname, 'does_not_exist');
-            tc.verifyWarning(@() pim('install', 'keep_me', '-u', missing, '--local', '--force'), ...
+            tc.verifyWarning(@() pim('install', 'keep_me', '-u', missing, '--force'), ...
                 'pim:installFailed')
             tc.verifyPackageFile('keep_me', 'keep_me.m')
             tc.verifyNotEmpty(which('keep_me'))
@@ -382,7 +439,7 @@ classdef InstallTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'offline'})
         function updateLocalCopy(tc)
             src = tc.makeLocalPackage('upd_copy');
-            tc.install('upd_copy', '-u', src, '--local');
+            tc.install('upd_copy', '-u', src, '--copy');
             touch(fullfile(src, 'added_later.m'))
             tc.verifyEqual(exist(fullfile(tc.PkgDir, 'upd_copy', 'added_later.m'), 'file'), 0)
             pim('update', 'upd_copy')
@@ -401,8 +458,8 @@ classdef InstallTest < matlab.unittest.TestCase
         function updateAllKeepsEveryPackageListed(tc)
             srcA = tc.makeLocalPackage('upd_a');
             srcB = tc.makeLocalPackage('upd_b');
-            tc.install('upd_a', '-u', srcA, '--local');
-            tc.install('upd_b', '-u', srcB, '--local');
+            tc.install('upd_a', '-u', srcA, '--copy');
+            tc.install('upd_b', '-u', srcB, '--copy');
             touch(fullfile(srcA, 'new_a.m'))
             touch(fullfile(srcB, 'new_b.m'))
             pim('update')
@@ -415,7 +472,7 @@ classdef InstallTest < matlab.unittest.TestCase
 
         function updateSkipsInPlaceInstalls(tc)
             src = tc.makeLocalPackage('upd_inplace');
-            tc.install('upd_inplace', '-u', src, '--local', '-e');
+            tc.install('upd_inplace', '-u', src);
             out = evalc("pim('update', 'upd_inplace')");
             tc.verifySubstring(out, 'nothing to update')
         end
@@ -431,8 +488,8 @@ classdef InstallTest < matlab.unittest.TestCase
         function uninstallSaysWhatItRemoves(tc)
             copied = tc.makeLocalPackage('rm_copied');
             inplace = tc.makeLocalPackage('rm_inplace');
-            tc.install('rm_copied', '-u', copied, '--local');
-            tc.install('rm_inplace', '-u', inplace, '--local', '-e');
+            tc.install('rm_copied', '-u', copied, '--copy');
+            tc.install('rm_inplace', '-u', inplace);
             out = evalc("pim('uninstall', 'rm_copied', '--force')");
             tc.verifySubstring(out, 'will be removed')
             tc.verifySubstring(out, 'folder is deleted')
@@ -442,31 +499,31 @@ classdef InstallTest < matlab.unittest.TestCase
         end
 
         function clearRemovesEverything(tc)
-            tc.install('clr_a', '-u', tc.makeLocalPackage('clr_a'), '--local');
-            tc.install('clr_b', '-u', tc.makeLocalPackage('clr_b'), '--local');
+            tc.install('clr_a', '-u', tc.makeLocalPackage('clr_a'), '--copy');
+            tc.install('clr_b', '-u', tc.makeLocalPackage('clr_b'), '--copy');
             out = evalc("pim('clear', '--force')");
             tc.verifySubstring(out, 'clr_a')
             tc.verifySubstring(out, 'clr_b')
             tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'clr_a')))
             tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'clr_b')))
             tc.verifyEmpty(which('clr_a'))
-            tc.verifySubstring(evalc('pim freeze'), 'no packages installed')
+            tc.verifyThat(evalc('pim freeze'), matlab.unittest.constraints.ContainsSubstring('no packages installed', IgnoringCase=true))
         end
 
         function dryRunInstallChangesNothing(tc)
             src = tc.makeLocalPackage('dry_install');
-            out = evalc("pim('install', 'dry_install', '-u', src, '--local', '--dry-run')");
+            out = evalc("pim('install', 'dry_install', '-u', src, '--copy', '--dry-run')");
             tc.verifySubstring(out, 'Would')
             tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'dry_install')))
             tc.verifyEmpty(which('dry_install'))
-            tc.verifySubstring(evalc('pim freeze'), 'no packages installed')
+            tc.verifyThat(evalc('pim freeze'), matlab.unittest.constraints.ContainsSubstring('no packages installed', IgnoringCase=true))
         end
 
         function dryRunRequirementsFileChangesNothing(tc)
             src = tc.makeLocalPackage('dry_req');
             tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             reqFile = fullfile(tmp.Folder, 'requirements.txt');
-            writelines("dry_req -u """ + string(src) + """ --local", reqFile)
+            writelines("dry_req -u """ + string(src) + """ --copy", reqFile)
             evalc("pim('install', '-i', reqFile, '--dry-run')");
             tc.verifyFalse(isfolder(fullfile(tc.PkgDir, 'dry_req')))
             tc.verifyEmpty(which('dry_req'))
@@ -474,7 +531,7 @@ classdef InstallTest < matlab.unittest.TestCase
 
         function dryRunUninstallUpdateClearChangeNothing(tc)
             src = tc.makeLocalPackage('dry_keep');
-            tc.install('dry_keep', '-u', src, '--local');
+            tc.install('dry_keep', '-u', src, '--copy');
             touch(fullfile(src, 'would_be_new.m'))
 
             out = evalc("pim('uninstall', 'dry_keep', '--dry-run')");
@@ -501,8 +558,8 @@ classdef InstallTest < matlab.unittest.TestCase
             mkdir(fullfile(spaced, 'rt_copy'))
             touch(fullfile(spaced, 'rt_copy', 'rt_copy.m'))
             inplace = tc.makeLocalPackage('rt_inplace');
-            tc.install('rt_copy', '-u', fullfile(spaced, 'rt_copy'), '--local');
-            tc.install('rt_inplace', '-u', inplace, '--local', '-e');
+            tc.install('rt_copy', '-u', fullfile(spaced, 'rt_copy'), '--copy');
+            tc.install('rt_inplace', '-u', inplace);
             tc.install('rt_git', '-t', 'v1.0.0', '-u', tc.GitRepo);
             before = tc.installedPackages();
             tc.assertNumElements(before, 3)
@@ -512,7 +569,7 @@ classdef InstallTest < matlab.unittest.TestCase
             lines = readlines(reqFile);
             tc.verifyTrue(any(startsWith(lines, "% ")), 'header comment')
             tc.verifyTrue(any(contains(lines, "rt_copy -u """)), 'path with spaces is quoted')
-            tc.verifyTrue(any(contains(lines, "rt_inplace -u ") & contains(lines, "--local -e")))
+            tc.verifyTrue(any(contains(lines, "rt_inplace -u ") & ~contains(lines, "--copy")))
             tc.verifyTrue(any(contains(lines, "rt_git -u ") & contains(lines, "-t v1.0.0")))
 
             % remove everything, then install it all again from the file
@@ -532,7 +589,7 @@ classdef InstallTest < matlab.unittest.TestCase
 
         function freezeWithNothingInstalled(tc)
             out = evalc('pim freeze');
-            tc.verifySubstring(out, 'no packages installed')
+            tc.verifyThat(out, matlab.unittest.constraints.ContainsSubstring('no packages installed', IgnoringCase=true))
             tc.verifyTrue(startsWith(strtrim(out), '%'), 'every line is a comment')
         end
 
@@ -540,7 +597,7 @@ classdef InstallTest < matlab.unittest.TestCase
             src = tc.makeLocalPackage('approved');
             tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             reqFile = fullfile(tmp.Folder, 'requirements.txt');
-            writelines("approved -u """ + string(src) + """ --local", reqFile)
+            writelines("approved -u """ + string(src) + """ --copy", reqFile)
             tc.addTeardown(@() pim('uninstall', 'approved', '--force'))
             evalc("pim('install', '-i', reqFile, '--approve')"); % would error waiting for input otherwise
             tc.verifyNotEmpty(which('approved'))

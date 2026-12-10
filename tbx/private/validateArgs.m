@@ -50,10 +50,10 @@ function isOk = validateArgs(pkg, opts)
         assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' in ''pim %s''', 'freeze');
         assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' in ''pim %s''', 'freeze');
     end
-    if opts.localInstall
-        assert(~(pkg.url == ""), 'Must specify local path with ''-u'' when using the ''--local'' options.');
-    end
-    if opts.localInstallUseLocal
-        assert(opts.localInstall, 'Can only specify ''--use-local'' when using the ''--local'' option.');
+    if opts.copy
+        assert(opts.inFile == "", 'Cannot use ''--copy'' with ''-i''. Put ''--copy'' on the lines of the file that need it.');
+        if ~opts.localInstall
+            error('pim:copyNeedsFolder', '''--copy'' is for copying a folder on this computer: give its path with ''-u''.');
+        end
     end
 end

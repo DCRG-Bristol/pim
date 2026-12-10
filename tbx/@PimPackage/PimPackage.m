@@ -49,7 +49,7 @@ classdef PimPackage < handle
         end
 
         function inPlace = isInPlace(pkg)
-            % true if pim uses the user's own folder (installed with --local -e)
+            % true if pim uses the user's own folder (a folder given with -u, not copied)
             inPlace = pkg.localInstall && pkg.noRmdirOnUninstall;
         end
 
@@ -78,9 +78,9 @@ classdef PimPackage < handle
             inPlace = pkg.isInPlace();
             parts = pkg.name;
             if inPlace
-                parts(end+1) = "-u " + quoteIfNeeded(pkg.installDir) + " --local -e";
+                parts(end+1) = "-u " + quoteIfNeeded(pkg.installDir);
             elseif pkg.localInstall
-                parts(end+1) = "-u " + quoteIfNeeded(pkg.url) + " --local";
+                parts(end+1) = "-u " + quoteIfNeeded(pkg.url) + " --copy";
             elseif pkg.url ~= ""
                 parts(end+1) = "-u " + quoteIfNeeded(pkg.url);
             end

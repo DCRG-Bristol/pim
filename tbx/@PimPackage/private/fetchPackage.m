@@ -5,12 +5,21 @@ function isOk = fetchPackage(pkg, opts)
 
 if opts.localInstall
     isOk = copyLocal(pkg, opts);
+elseif isPath(pkg.url)
+    warning('pim:localNotFound', '''%s'' is neither a url nor a folder that exists. Try an absolute path.', pkg.url);
+    isOk = false;
 elseif endsWith(pkg.url, '.git') && ~contains(pkg.url, 'github.com')
     isOk = checkoutFromUrl(pkg);
 else
     % GitHub .git urls are rewritten to a zipball url (pkg.url is left as given)
     isOk = unzipFromUrl(pkg, handleCustomUrl(pkg.url, pkg.releaseTag));
 end
+end
+
+function yes = isPath(url)
+% something that is not a url (no scheme://, not user@host:repo) or a .git name
+yes = isempty(regexp(url, '^[A-Za-z][A-Za-z0-9+.\-]*://', 'once')) ...
+    && ~startsWith(url, 'git@') && ~endsWith(url, '.git');
 end
 
 function isOk = copyLocal(pkg, opts)

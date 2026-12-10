@@ -77,12 +77,12 @@ OR a url pointing straight at a zip file:
 __Install local package:__
 
 ```
->> pim install my_package -u path/to/package --local
+>> pim install my_package -u path/to/package
 ```
 
-The above will copy `path/to/package` into the default install directory. To skip the copy, add `-e` to the above command.
+The above uses `path/to/package` where it is: nothing is copied, so edits take effect straight away, its `pathlist.txt` is read again each time pim runs, and `pim uninstall` never deletes your folder. Add `--copy` to copy it into the default install directory instead (it is then fixed at install time, and `pim update my_package` copies it again). pim treats `-u` as a folder when it is an existing folder on your computer. A folder whose name ends in `.git` is cloned as a git repository instead (add `--copy` to copy it as a plain folder). The old `--local`, `--use-local` and `-e` options are no longer needed: pim warns and ignores them.
 
-The name can be left out when you give a folder or url: `pim install -u path/to/package --local -e` uses the name in the package's `version.txt` (see below), or else the folder's name. The same works for urls: the name comes from the downloaded package's `version.txt`, or else the repository or file name (`pim install -u https://github.com/owner/baff.git` installs `baff`).
+The name can be left out when you give a folder or url: `pim install -u path/to/package` uses the name in the package's `version.txt` (see below), or else the folder's name. The same works for urls: the name comes from the downloaded package's `version.txt`, or else the repository or file name (`pim install -u https://github.com/owner/baff.git` installs `baff`).
 
 __Overwrite existing packages:__
 
@@ -99,7 +99,7 @@ __Update packages:__
 >> pim update
 ```
 
-This downloads the package again from where it came from (for packages installed by name, it looks for the newest release), keeping the same tag. With no name, every installed package is updated. Packages installed with `-e` run from your own folder, so there is nothing to update.
+This downloads the package again from where it came from (for packages installed by name, it looks for the newest release), keeping the same tag. With no name, every installed package is updated. Packages used in place (a folder given with `-u`) run from your own folder, so there is nothing to update.
 
 __See what a command would do:__
 
@@ -137,7 +137,7 @@ __Saving what you have installed:__
 >> pim freeze -o requirements.txt
 ```
 
-`pim freeze` prints your installed packages as a requirements file (one `name -u url -t tag` line each, with `--local` lines for local folders), and `-o` writes it to a file. `pim install -i requirements.txt` installs the same packages again, on this or another computer. Packages installed by name are written with the url of the release that was found, so they are reinstalled at the same version.
+`pim freeze` prints your installed packages as a requirements file (one `name -u url -t tag` line each, folders used in place are written as `name -u folder`, copied ones with `--copy`), and `-o` writes it to a file. `pim install -i requirements.txt` installs the same packages again, on this or another computer. Packages installed by name are written with the url of the release that was found, so they are reinstalled at the same version.
 
 ## Package names and version.txt
 
@@ -153,7 +153,7 @@ Keeping the version on line 1 means code that reads only the first line (e.g. a 
 - When you leave the name out, a local folder is installed under the name in its `version.txt`, or failing that the folder's own name. pim tells you which it used.
 - If you do type a name that differs from the one in `version.txt`, your name is used and pim warns you. pim also warns if two installed packages go by the same name.
 - Names ignore case (`Baff` and `baff` are the same package), like Windows folders.
-- For a package installed in place (`-e`), the name is read from `version.txt` each time pim runs.
+- For a package used in place (a folder given with `-u`), the name is read from `version.txt` each time pim runs.
 - For a url, pim downloads the package first and then takes the name from its `version.txt`. If there is no name there it uses the repository or file name from the url (and says so). So `pim install -u https://github.com/owner/some-repo.git` installs under whatever name the package gives itself, even if the repository is called something else. Downloads go into a temporary `.pim-staging-*` folder first, so an existing copy is only replaced once the new one has arrived.
 
 ## Dependencies
@@ -170,7 +170,7 @@ owner/maths>=1.0 -u https://github.com/owner/maths.git -t v1.0.2
 - **Already installed**: a package that is already there is never replaced, whatever its source. It counts if its pim name *or* the name on line 2 of its `version.txt` matches, ignoring case and any `owner/` prefix. A package you use in place (`-e`) satisfies any tag. `--force` is not passed on to dependencies, so their `install.m` still asks first.
 - **Versions**: `name>=0.2.0` is checked against line 1 of the installed package's `version.txt` (numbers compared part by part, so `1.10` is newer than `1.9`, and missing parts count as 0). If the installed copy is too old, or has no version, pim warns and suggests `pim update name`. It does not choose or change versions for you: there is no solver, and if two packages want different tags of the same package, the first one installed stays and pim warns about the other.
 - **Init and uninstall**: `pim init` warns about needed packages that are missing or too old. `pim uninstall` still removes what you ask for, but first says which other installed packages need it.
-- **Not allowed in a shipped file**: `--local`, `-e`, `-d`, `-c`, `--force` and similar options that change where or how pim installs. A line pim can't read (e.g. a Python `requirements.txt`) is skipped, with one warning.
+- **Not allowed in a shipped file**: a url that is a folder on your computer, `--copy`, `-d`, `-c`, `--force` and similar options that change where or how pim installs. A line pim can't read (e.g. a Python `requirements.txt`) is skipped, with one warning.
 
 pim remembers each package's version (shown by `pim update`, `pim uninstall` and when you try to install something that is already installed). Older versions of pim ignore `requirements.txt`, so a package that depends on others still installs with them, just without the dependencies being fetched.
 
@@ -191,7 +191,7 @@ Because there's no standard directory structure for a Matlab package, automatica
 
 To install a package without modifying the path, set `--no-paths`. Or to add _all_ subfolders in a package to the path, set `--all-paths`.
 
-For a package installed in place with `--local -e`, this is worked out again every time pim runs (so `pim init` picks up edits to your `pathlist.txt`). For a package pim copied or downloaded, it is decided at install time: run `pim update <name>` after changing the source.
+For a package used in place (a folder given with `-u`), this is worked out again every time pim runs (so `pim init` picks up edits to your `pathlist.txt`). For a package pim copied or downloaded, it is decided at install time: run `pim update <name>` after changing the source.
 
 `pim init` also takes folders off the path that are inside an installed package's folder but are no longer wanted (for example, a folder you removed from `pathlist.txt`). Folders outside your packages, such as ones you added yourself, are never touched. `pim init --dry-run` lists what it would remove.
 

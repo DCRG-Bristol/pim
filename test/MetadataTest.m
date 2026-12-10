@@ -20,7 +20,7 @@ classdef MetadataTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'offline'})
         function storesStructsNotObjects(tc)
             src = tc.localPackage('metapkg');
-            pim('install', 'metapkg', '-u', src, '--local', '-e', '--force')
+            pim('install', 'metapkg', '-u', src, '--force')
             tc.verifyClass(getpref(tc.Group, 'meta'), 'struct')
             out = evalc('pim freeze');
             tc.verifySubstring(out, 'metapkg')
@@ -54,7 +54,7 @@ classdef MetadataTest < matlab.unittest.TestCase
         function unreadableListStopsInsteadOfWiping(tc)
             setpref(tc.Group, 'meta', 42)
             src = tc.localPackage('newpkg');
-            tc.verifyError(@() pim('install', 'newpkg', '-u', src, '--local', '-e', '--force'), ...
+            tc.verifyError(@() pim('install', 'newpkg', '-u', src, '--force'), ...
                 'pim:metadataUnreadable')
             % the stored value must be left alone
             tc.verifyEqual(getpref(tc.Group, 'meta'), 42)

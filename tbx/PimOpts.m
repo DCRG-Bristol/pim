@@ -15,8 +15,9 @@ classdef PimOpts
         dryRun logical = false              % report what would happen, change nothing
         noPaths logical = false             % don't add anything to the path
         addAllDirsToPath logical = false    % add all sub-folders of a package to the path
-        localInstall logical = false        % url is a local folder
-        localInstallUseLocal logical = false % local install without copying (-e)
+        copy logical = false                % --copy: copy a local folder instead of using it where it is
+        localInstall logical = false        % url is a local folder (worked out from the url)
+        localInstallUseLocal logical = false % ...and it is used where it is, not copied
 
         meta PimPackage                     % packages currently installed
     end
@@ -88,12 +89,11 @@ classdef PimOpts
                 case "--all-paths"
                     pkg.addAllDirsToPath = true;
                     opts.addAllDirsToPath = true;
-                case "--local"
-                    opts.localInstall = true;
-                    pkg.localInstall = true;
-                case {"--use-local","-e"}
-                    opts.localInstallUseLocal = true;
-                    pkg.noRmdirOnUninstall = true;
+                case "--copy"
+                    opts.copy = true;
+                case {"--local","--use-local","-e"} % pim 2 / early pim 3 syntax
+                    warning('pim:deprecatedOption', ['''%s'' is no longer needed and is ignored. A folder given with -u ' ...
+                        'is used where it is; add --copy to copy it instead.'], arg);
                 otherwise
                     if ii == 1
                         % the package name must be the first argument
@@ -104,6 +104,16 @@ classdef PimOpts
                     end
             end
             ii = ii + 1;
+        end
+
+        % a url that is a folder on this computer is a local package: used
+        % where it is, or copied with --copy. (A folder whose name ends in .git
+        % is cloned as a git repository, unless --copy says to copy it.)
+        if pkg.url ~= "" && isFolderPath(pkg.url) && (opts.copy || ~endsWith(lower(pkg.url), ".git"))
+            opts.localInstall = true;
+            pkg.localInstall = true;
+            opts.localInstallUseLocal = ~opts.copy;
+            pkg.noRmdirOnUninstall = ~opts.copy;
         end
 
         end
@@ -126,4 +136,10 @@ if ii > numel(args)
     error('No value was given for ''%s''. Name-value pair arguments require a name followed by a value.', name);
 end
 value = args{ii};
+end
+
+function yes = isFolderPath(p)
+% true if p is a folder on this computer (relative to the current folder)
+[found, info] = fileattrib(char(p));
+yes = found && isfolder(info.Name);
 end

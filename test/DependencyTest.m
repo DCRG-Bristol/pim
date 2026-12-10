@@ -58,7 +58,7 @@ classdef DependencyTest < matlab.unittest.TestCase
             dep = tc.makeRepo('dep_one', "1.2.0" + newline + "dep_one", "");
             parent = tc.makePackage('parent_pkg', "1.0", ...
                 "dep_one>=1.0 -u """ + dep + """");
-            out = quiet('install', 'parent_pkg', '-u', parent, '--local');
+            out = quiet('install', 'parent_pkg', '-u', parent, '--copy');
             tc.verifySubstring(out, 'Installing ''dep_one'', needed by ''parent_pkg''')
             tc.verifyEqual(exist(fullfile(tc.PkgDir, 'dep_one', 'dep_one_fn.m'), 'file'), 2)
             tc.verifySubstring(evalc('pim freeze'), 'dep_one -u')
@@ -69,7 +69,7 @@ classdef DependencyTest < matlab.unittest.TestCase
             c = tc.makeRepo('dep_c', "1.0", "");
             b = tc.makeRepo('dep_b', "1.0", "dep_c -u """ + c + """");
             a = tc.makePackage('pkg_a', "1.0", "dep_b -u """ + b + """");
-            quiet('install', 'pkg_a', '-u', a, '--local');
+            quiet('install', 'pkg_a', '-u', a, '--copy');
             tc.verifyEqual(exist(fullfile(tc.PkgDir, 'dep_b', 'dep_b_fn.m'), 'file'), 2)
             tc.verifyEqual(exist(fullfile(tc.PkgDir, 'dep_c', 'dep_c_fn.m'), 'file'), 2)
         end
@@ -78,28 +78,28 @@ classdef DependencyTest < matlab.unittest.TestCase
             % pkg_a needs dep_b, which needs pkg_a (already installed, so not fetched again)
             b = tc.makeRepo('dep_b', "1.0", "pkg_a");
             a = tc.makePackage('pkg_a', "1.0", "dep_b -u """ + b + """");
-            tc.verifyWarningFree(@() quiet('install', 'pkg_a', '-u', a, '--local'))
+            tc.verifyWarningFree(@() quiet('install', 'pkg_a', '-u', a, '--copy'))
             tc.verifyEqual(numel(tc.installedNames()), 2)
         end
 
         function installedDependencyIsNotFetched(tc)
             dep = tc.makePackage('dep_one', "2.0", "");
-            quiet('install', 'dep_one', '-u', dep, '--local');
+            quiet('install', 'dep_one', '-u', dep, '--copy');
             % the url would fail if it were used
             missing = fullfile(tempname, 'nothing.git');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one>=1.0 -u """ + missing + """");
-            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--local'))
+            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'))
             tc.verifyEqual(sort(tc.installedNames()), ["dep_one" "parent_pkg"])
         end
 
         function dependencyCanBeFoundByDeclaredNameAndOwner(tc)
             % installed as 'mine', but its version.txt calls it matlab_utils
             dep = tc.makePackage('some_folder', "1.0" + newline + "matlab_utils", "");
-            tc.verifyWarning(@() quiet('install', 'mine', '-u', dep, '--local', '-e'), 'pim:nameMismatch')
+            tc.verifyWarning(@() quiet('install', 'mine', '-u', dep), 'pim:nameMismatch')
             missing = fullfile(tempname, 'nothing.git');
             parent = tc.makePackage('parent_pkg', "1.0", ...
                 "some-owner/matlab_utils -u """ + missing + """");
-            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--local'))
+            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'))
             tc.verifyEqual(sort(tc.installedNames()), ["mine" "parent_pkg"])
         end
 
@@ -114,16 +114,23 @@ classdef DependencyTest < matlab.unittest.TestCase
         function failedDependencyWarnsAndKeepsParent(tc)
             missing = fullfile(tempname, 'nothing.git');
             parent = tc.makePackage('parent_pkg', "1.0", "ghost_pkg -u """ + missing + """");
-            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--local'), ...
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'), ...
                 'pim:dependencyFailed')
+            tc.verifyEqual(tc.installedNames(), "parent_pkg")
+        end
+
+        function dependencyCannotPointAtAFolder(tc)
+            folder = tc.makePackage('some_dir', "1.0", "");
+            parent = tc.makePackage('parent_pkg', "1.0", "some_dir -u """ + folder + """");
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent), 'pim:dependencyFailed')
             tc.verifyEqual(tc.installedNames(), "parent_pkg")
         end
 
         function dryRunListsDependenciesOfLocalPackage(tc)
             dep = tc.makePackage('dep_one', "1.0", "");
-            quiet('install', 'dep_one', '-u', dep, '--local');
+            quiet('install', 'dep_one', '-u', dep, '--copy');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one" + newline + "dep_two -u https://example.invalid/x.git");
-            out = quiet('install', 'parent_pkg', '-u', parent, '--local', '--dry-run');
+            out = quiet('install', 'parent_pkg', '-u', parent, '--copy', '--dry-run');
             tc.verifySubstring(out, 'Needs ''dep_one'', which is already installed')
             tc.verifySubstring(out, 'Would also install ''dep_two''')
             tc.verifyEqual(tc.installedNames(), "dep_one")
@@ -132,7 +139,7 @@ classdef DependencyTest < matlab.unittest.TestCase
         function unreadableLinesAreSkippedWithOneWarning(tc)
             % e.g. a Python requirements.txt in a repository that has nothing to do with pim
             parent = tc.makePackage('parent_pkg', "1.0", "numpy==1.2.3" + newline + "pandas>1" + newline + "# a comment");
-            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--local'), 'pim:badRequirements')
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'), 'pim:badRequirements')
             tc.verifyEqual(tc.installedNames(), "parent_pkg")
         end
 
@@ -140,7 +147,7 @@ classdef DependencyTest < matlab.unittest.TestCase
             missing = fullfile(tempname, 'x');
             parent = tc.makePackage('parent_pkg', "1.0", ...
                 "evil -u """ + missing + """ --local -e" + newline + "evil2 -d C:\somewhere" + newline + "evil3 --force");
-            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--local'), 'pim:badRequirements')
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'), 'pim:badRequirements')
             tc.verifyEqual(tc.installedNames(), "parent_pkg")
         end
     end
@@ -149,25 +156,25 @@ classdef DependencyTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'offline'})
         function tooOldVersionWarnsAndKeepsBoth(tc)
             dep = tc.makePackage('dep_one', "0.5", "");
-            quiet('install', 'dep_one', '-u', dep, '--local');
+            quiet('install', 'dep_one', '-u', dep, '--copy');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one>=1.0");
-            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--local'), 'pim:dependencyTooOld')
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'), 'pim:dependencyTooOld')
             tc.verifyEqual(sort(tc.installedNames()), ["dep_one" "parent_pkg"])
             tc.verifyEqual(exist(fullfile(tc.PkgDir, 'dep_one', 'dep_one_fn.m'), 'file'), 2) % not replaced
         end
 
         function exactAndNewerVersionsAreFine(tc)
             dep = tc.makePackage('dep_one', "1.10", "");
-            quiet('install', 'dep_one', '-u', dep, '--local');
+            quiet('install', 'dep_one', '-u', dep, '--copy');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one>=1.9" + newline + "dep_one >= 1.10.0.0");
-            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--local'))
+            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'))
         end
 
         function missingVersionCannotBeChecked(tc)
             dep = tc.makePackage('dep_one', "", "");
-            quiet('install', 'dep_one', '-u', dep, '--local');
+            quiet('install', 'dep_one', '-u', dep, '--copy');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one>=1.0");
-            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--local'), 'pim:dependencyNoVersion')
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'), 'pim:dependencyNoVersion')
         end
 
         function differentTagWarnsButKeepsInstalledCopy(tc)
@@ -177,30 +184,30 @@ classdef DependencyTest < matlab.unittest.TestCase
             tc.addFile(repo, 'newer.m')
             quiet('install', 'dep_one', '-u', repo, '-t', 'v1.0.0');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one -u """ + repo + """ -t develop");
-            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--local'), 'pim:dependencyTag')
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'), 'pim:dependencyTag')
             tc.verifyEqual(exist(fullfile(tc.PkgDir, 'dep_one', 'newer.m'), 'file'), 0)
         end
 
         function localInPlaceCopyIgnoresTag(tc)
             dep = tc.makePackage('dep_one', "1.0", "");
-            quiet('install', 'dep_one', '-u', dep, '--local', '-e');
+            quiet('install', 'dep_one', '-u', dep);
             missing = fullfile(tempname, 'nothing.git');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one -u """ + missing + """ -t v9");
-            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--local'))
+            tc.verifyWarningFree(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'))
             tc.verifyTrue(isfolder(dep)) % still the user's folder
         end
 
         function versionIsRemembered(tc)
             src = tc.makePackage('dep_one', "3.1.4", "");
-            quiet('install', 'dep_one', '-u', src, '--local');
-            out = quiet('install', 'dep_one', '-u', src, '--local');
+            quiet('install', 'dep_one', '-u', src, '--copy');
+            out = quiet('install', 'dep_one', '-u', src, '--copy');
             tc.verifySubstring(out, 'version 3.1.4')
             tc.verifySubstring(quiet('uninstall', 'dep_one', '--dry-run'), '(version 3.1.4)')
         end
 
         function inPlaceVersionIsReadAgain(tc)
             src = tc.makePackage('dep_one', "1.0", "");
-            quiet('install', 'dep_one', '-u', src, '--local', '-e');
+            quiet('install', 'dep_one', '-u', src);
             writelines("2.5", fullfile(src, 'version.txt'))
             tc.verifySubstring(quiet('uninstall', 'dep_one', '--dry-run'), '(version 2.5)')
         end
@@ -210,9 +217,9 @@ classdef DependencyTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'offline'})
         function initWarnsAboutMissingDependency(tc)
             dep = tc.makePackage('dep_one', "1.0", "");
-            quiet('install', 'dep_one', '-u', dep, '--local');
+            quiet('install', 'dep_one', '-u', dep, '--copy');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one");
-            quiet('install', 'parent_pkg', '-u', parent, '--local');
+            quiet('install', 'parent_pkg', '-u', parent, '--copy');
             tc.verifyWarningFree(@() quiet('init'))
             quiet('uninstall', 'dep_one', '--force');
             tc.verifyWarning(@() quiet('init'), 'pim:missingDependency')
@@ -220,18 +227,18 @@ classdef DependencyTest < matlab.unittest.TestCase
 
         function initWarnsAboutOldVersion(tc)
             dep = tc.makePackage('dep_one', "1.0", "");
-            quiet('install', 'dep_one', '-u', dep, '--local', '-e');
+            quiet('install', 'dep_one', '-u', dep);
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one>=2.0");
-            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--local'), 'pim:dependencyTooOld')
+            tc.verifyWarning(@() quiet('install', 'parent_pkg', '-u', parent, '--copy'), 'pim:dependencyTooOld')
             writelines("2.1", fullfile(dep, 'version.txt')) % the in-place copy is updated by its owner
             tc.verifyWarningFree(@() quiet('init'))
         end
 
         function uninstallSaysWhatNeedsThePackage(tc)
             dep = tc.makePackage('dep_one', "1.0", "");
-            quiet('install', 'dep_one', '-u', dep, '--local');
+            quiet('install', 'dep_one', '-u', dep, '--copy');
             parent = tc.makePackage('parent_pkg', "1.0", "dep_one");
-            quiet('install', 'parent_pkg', '-u', parent, '--local');
+            quiet('install', 'parent_pkg', '-u', parent, '--copy');
             out = quiet('uninstall', 'dep_one', '--dry-run');
             tc.verifySubstring(out, 'Note: ''parent_pkg'' needs ''dep_one''')
             % removing both together needs no note
