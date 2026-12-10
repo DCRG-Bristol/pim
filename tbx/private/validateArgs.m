@@ -3,49 +3,57 @@ function isOk = validateArgs(pkg, opts)
     if strcmpi(opts.action, 'init')
         return;
     end
+    noNameNeeded = ["freeze" "clear" "update"];
     if pkg.name == "" && opts.inFile == ""
-        if ~strcmpi(opts.action, 'freeze') && ~strcmpi(opts.action, 'clear')
-            error(i18n('parseargs_noargin'));
+        % (install can leave the name out when it has a url to take it from)
+        canUseUrl = strcmpi(opts.action, 'install') && pkg.url ~= "";
+        if ~ismember(lower(opts.action), noNameNeeded) && ~canUseUrl
+            error('pim:noName', 'Package or file name not specified.');
         end
     end
+    if contains(pkg.url, "mathworks.com/matlabcentral/fileexchange", IgnoreCase=true)
+        error('pim:fileExchangeUnsupported', ...
+            ['MATLAB File Exchange is not supported (its download links no longer work). ' ...
+             'Most File Exchange entries link to a GitHub repository: use that repository''s url instead, ' ...
+             'e.g. pim install name -u https://github.com/owner/repo.git']);
+    end
     if ~(opts.inFile == "")
-        assert(pkg.name == "", i18n('validateargs_infile_name'));
-        assert(pkg.url == "", i18n('validateargs_infile_url'));
-        assert(pkg.internalDir == "", i18n('validateargs_infile_internal_dir'));
-        assert(pkg.releaseTag == "", i18n('validateargs_infile_release_tag'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_infile_github_first'));
+        assert(pkg.name == "", 'Cannot specify <name> if installing from a file with the ''in-file'' option.');
+        assert(pkg.url == "", 'Cannot specify ''--url'' if installing from a file with the ''in-file'' option.');
+        assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' if installing from a file with the ''--in-file'' option.');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' if installing from a file with the ''in-file'' option.');
     else
-        assert(~opts.approve, i18n('validateargs_infile_approve'));
+        assert(~opts.approve, 'Cannot specify ''--approve'' without installing from a file with the ''in-file'' option.');
+    end
+    if opts.outFile ~= ""
+        assert(strcmpi(opts.action, 'freeze'), 'Can only specify ''--outfile'' with ''pim freeze''.');
     end
     if strcmpi(opts.action, 'uninstall')
-        assert(pkg.url == "", i18n('validateargs_url', 'uninstall'));
-        % assert(pkg.query == "", i18n('validateargs_query', 'uninstall'));
-        assert(pkg.internalDir == "", i18n('validateargs_internal_dir', 'uninstall'));
-        assert(pkg.releaseTag == "", i18n('validateargs_release_tag', 'uninstall'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_github_first', 'uninstall'));
+        assert(pkg.url == "", 'Cannot specify ''--url'' in ''pim %s''', 'uninstall');
+        % assert(pkg.query == "", 'Cannot specify ''--query'' in ''pim %s''', 'uninstall'));
+        assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' in ''pim %s''', 'uninstall');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' in ''pim %s''', 'uninstall');
+    end
+    if strcmpi(opts.action, 'update')
+        % an update repeats the original install, so there is nothing to override
+        assert(pkg.url == "", 'Cannot specify ''--url'' in ''pim %s''', 'update');
+        assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' in ''pim %s''', 'update');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' in ''pim %s''; use ''pim install --force'' to change it.', 'update');
     end
     if strcmpi(opts.action, 'search')
-        assert(~opts.force, i18n('validateargs_force_conflict', 'search'));
+        assert(~opts.force, 'Cannot combine ''--force'' option with ''--%s''.', 'search');
     end
     if strcmpi(opts.action, 'freeze')
-        assert(~opts.force, i18n('validateargs_force_conflict', 'freeze'));
-        assert(pkg.url == "", i18n('validateargs_url', 'freeze'));
-        assert(pkg.query == "", i18n('validateargs_query', 'freeze'));
-        assert(pkg.internalDir == "", i18n('validateargs_internal_dir', 'freeze'));
-        assert(pkg.releaseTag == "", i18n('validateargs_release_tag', 'freeze'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_github_first', 'freeze'));
-    end
-    if strcmpi(opts.action, 'set')
-        assert(~opts.force, i18n('validateargs_force_conflict', 'set'));
-        assert(pkg.url == "", i18n('validateargs_url', 'set'));
-        assert(pkg.query == "", i18n('validateargs_query', 'set'));
-        assert(pkg.releaseTag == "", i18n('validateargs_release_tag', 'set'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_github_first', 'set'));
+        assert(~opts.force, 'Cannot combine ''--force'' option with ''--%s''.', 'freeze');
+        assert(pkg.url == "", 'Cannot specify ''--url'' in ''pim %s''', 'freeze');
+        assert(pkg.query == "", 'Cannot specify ''--query'' in ''pim %s''', 'freeze');
+        assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' in ''pim %s''', 'freeze');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' in ''pim %s''', 'freeze');
     end
     if opts.localInstall
-        assert(~(pkg.url == ""), i18n('validateargs_localinstall_nourl'));
+        assert(~(pkg.url == ""), 'Must specify local path with ''-u'' when using the ''--local'' options.');
     end
     if opts.localInstallUseLocal
-        assert(opts.localInstall, i18n('validateargs_uselocal_local'));
+        assert(opts.localInstall, 'Can only specify ''--use-local'' when using the ''--local'' option.');
     end
 end

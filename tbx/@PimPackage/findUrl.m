@@ -1,26 +1,13 @@
-function url = findUrl(package, opts)
+function url = findUrl(package)
 arguments
     package PimPackage
-    opts PimOpts
 end
-% find url by searching matlab fileexchange and github given opts.name
+% find a url by searching github for the package name (or query)
 
-if ~(package.releaseTag == "") % tag set, so search github only
-    url = findUrlOnGithub(package);
-elseif opts.searchGithubFirst
-    url = findUrlOnGithub(package);
-    if url == "" % if nothing found, try file exchange
-        url = findUrlOnFileExchange(package);
-    end
-else
-    url = findUrlOnFileExchange(package);
-    if url == "" % if nothing found, try github
-        url = findUrlOnGithub(package);
-    end
-end
+url = findUrlOnGithub(package);
 if url == ""
-    disp(i18n('url_404'));
+    fprintf('Could not find URL.\n');
 else
-    disp(i18n('url_found', url));
+    fprintf('Found url: %s\n', url);
 end
 end

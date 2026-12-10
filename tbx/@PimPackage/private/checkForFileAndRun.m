@@ -19,23 +19,19 @@ if fid ~= -1
 end
 
 % verify
-disp(i18n('checkfilerun_200', fileName, fpath));
+fprintf('Found ''%s'' in ''%s''.\n', fileName, fpath);
 if numel(lines) > 0
-    disp(i18n('checkfilerun_help'));
+    fprintf('Showing help information:\n');
     disp(strjoin(lines, '\n'));
 end
 if ~opts.force
-    reply = input(['Run ' fileName ' (Y/N)? '], 's');
-    if isempty(reply)
-        reply = i18n('confirm_yes');
-    end
-    if ~strcmpi(reply(1), i18n('confirm_yes'))
-        disp(i18n('checkfilerun_skip', fileName));
+    if ~pimutil.confirm(['Run ' fileName ' (Y/N)? '])
+        fprintf('Skipping ''%s''.\n', fileName);
         return;
     end
-    disp(i18n('checkfilerun_running', fileName));
+    fprintf('Running ''%s'' ...\n', fileName);
 else
-    disp(i18n('checkfilerun_run_force', fileName));
+    fprintf('Running ''%s'' in ''--force'' mode.\n', fileName);
 end
 
 % run

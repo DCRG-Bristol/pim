@@ -1,19 +1,14 @@
-function [isOk, package] = unzipFromUrl(package)
-% download from url to installDir
+function isOk = unzipFromUrl(package, url)
+% download the zip at url and unzip it into package.installDir
     isOk = true;
 
     zipFileName = [tempname '.zip'];
+    cleanup = onCleanup(@() deleteIfExists(zipFileName));
     try
-        zipFileName = websave(zipFileName, package.url);
+        zipFileName = websave(zipFileName, url);
     catch ME
-        % handle 404 from File Exchange for getting updated download url
-        ps = strsplit(ME.message, 'for URL');
-        if numel(ps) < 2
-            isOk = false; return;
-        end
-        ps = strsplit(ps{2}, 'github_repo.zip');
-        package.url = ps{1}(2:end);
-        zipFileName = websave(zipFileName, package.url);
+        warning('pim:downloadFailed', 'Could not download ''%s'': %s', url, ME.message);
+        isOk = false; return;
     end
     try
         unzip(zipFileName, package.installDir);
@@ -43,3 +38,8 @@ function [isOk, package] = unzipFromUrl(package)
     end
 end
 
+function deleteIfExists(file)
+if isfile(file)
+    delete(file);
+end
+end

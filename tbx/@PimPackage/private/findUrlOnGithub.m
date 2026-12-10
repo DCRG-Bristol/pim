@@ -17,7 +17,14 @@ function url = findUrlOnGithub(package)
     % ':' for search qualifiers can be sent encoded on the other hand
     qUrl = 'https://api.github.com/search/repositories';
     qReq = query + " language:matlab fork:true";
-    html = webread(qUrl, 'q', qReq);
+    try
+        html = webread(qUrl, 'q', qReq);
+    catch err
+        error('pim:githubSearchFailed', ...
+            ['Searching GitHub for ''%s'' failed: %s\n' ...
+             'GitHub allows only 60 unauthenticated searches an hour, so you may need to wait. ' ...
+             'Or give the repository url directly with -u.'], query, err.message);
+    end
     if isempty(html) || ~isfield(html, 'items') || isempty(html.items)
         return;
     end
@@ -25,7 +32,7 @@ function url = findUrlOnGithub(package)
     % take first repo
     item = html.items(1);
 
-    if ~isempty(package.releaseTag)
+    if package.releaseTag ~= ""
         % if release tag set, return the release matching this tag
         url = item.url + "/zipball/" + package.releaseTag;
     else

@@ -6,12 +6,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Explicit Versioning](https://github.com/exadra37-versioning/explicit-versioning).
 
 ## [Unreleased]
+
+## [3.0.0] - 2026-12-10
 ### Added
+- [3.0.0] - pim update [name]: reinstalls one package, or all of them, from where they came from (same tag; packages installed by name look for the newest release)
+- [3.0.0] - --dry-run (the old --debug is an alias) for install, uninstall, update, clear and init, also with -i: says what would happen and changes nothing
+- [3.0.0] - pim freeze now prints a requirements file that pim install -i reads back, including --local entries and paths with spaces; freeze -o <file> writes it to a file
+- [3.0.0] - packages used in place (--local -e) have their path folders worked out again from pathlist.txt each time pim runs (so also at pim init), instead of being remembered from install time; a package is no longer forgotten if the folder stored at install time disappears
+- [3.0.0] - version.txt may name the package: version on line 1 (as before, so first-line readers keep working), name on line 2. pim install -u <folder or url> can leave the name out: it uses that name (for a url, read from the package after it has been downloaded), else the folder name (local) or the repository/file name (url), and says which. A typed name that differs gets a warning (pim:nameMismatch), as do two packages with the same name (pim:duplicateName); names now ignore case
+- [3.0.0] - pim init also takes folders off the path that lie inside an installed package but are no longer wanted (e.g. dropped from pathlist.txt); folders outside your packages are never touched
+- [3.0.0] - package dependencies: a package can list what it needs in requirements.txt (same format as pim install -i; name, name>=version, owner/name, -u, -t). pim install installs what is missing (nested ones too) and warns about installed copies that are older than asked or at another tag; a package already installed is never replaced, and matches by pim name, version.txt name, ignoring case and any owner/ prefix; pim init warns about unmet needs; uninstall says what needs the package
+- [3.0.0] - pim remembers each package's version (line 1 of version.txt) and shows it in update, uninstall and "already installed" messages
+- [3.0.0] - installing a package that is already installed now says so, and warns if it is installed at a different tag than requested (use --force to replace)
+- [3.0.0] - PIM_INSTALL_DIR and PIM_PREF_GROUP environment variables (override default install dir / prefs group)
+- [3.0.0] - class-based tests (test/InstallTest, MetadataTest) visible in the Test Browser, run in a sandboxed prefs group and install dir
 - [2.2.1] - pim clear to uninstall everything
 ### Changed
+- [3.0.0] - BREAKING: pim freeze output is now a requirements file instead of a human-readable list
+- [3.0.0] - uninstall and clear list what they will remove, and whether the folder is deleted or kept, before asking; clear no longer implies --force, so a package's uninstall.m still asks first
+- [3.0.0] - downloads and copies go into a temporary .pim-staging-* folder and are moved into place only once complete; --force and update keep the previous copy untouched until then, so a failed download no longer leaves nothing (before, the old copy was deleted first)
+- [3.0.0] - --approve now does what the help said: confirms the list in a requirements file (without replacing installed packages or running install.m scripts unasked)
+- [3.0.0] - local installs record the absolute path of the folder; pim search/install report GitHub search failures (e.g. the rate limit) clearly
+- [3.0.0] - internal: PimOpts cleaned up (no duplicate defaults or unused options, switch-based parser); install download logic split into fetchPackage
+- [3.0.0] - default install dir is now a hidden per-user folder (%LOCALAPPDATA%\pim\packages on Windows, ~/.pim/packages elsewhere); existing installs are unaffected
+- [3.0.0] - package list stored in prefs as plain structs (old format upgraded automatically, backup kept in pref meta_backup); an unreadable list now errors instead of being overwritten
+- [3.0.0] - messages inlined; pim_nls.mat, i18n and pim_config removed
+- [3.0.0] - datestr replaced by datetime; exist(...,'dir') replaced by isfolder/isfile
 - [2.2.1] - now saves preferences to matlab preferences rather than a .mat file
 ### Deprecated
 ### Removed
+- [3.0.0] - BREAKING: MATLAB File Exchange support (its search API and download links no longer work, and few entries follow the expected layout). Install from the GitHub repository an entry links to; File Exchange urls give an error saying so
+- [3.0.0] - BREAKING: --github-first (-g), as GitHub is now the only place searched
+- [3.0.0] - pim set, which was listed in the help (and in the "no folder found" hint) but has not worked since 2.2.0; to change a package's folders, edit its pathlist.txt or reinstall with -n
+- [3.0.0] - Dockerfile; Java dependency (java.io.File), which is absent from MATLAB R2026b -batch/Runtime
 ### Fixed
+- [3.0.0] - requirements-file lines with more than one "quoted" value (e.g. a local path with spaces) were split wrongly
+- [3.0.0] - --debug did not stop installs or uninstalls; --dry-run does
+- [3.0.0] - temporary zip file is deleted after a download
+- [3.0.0] - uninstalling a package installed with --all-paths removed its folder from the path twice, so MATLAB warned
 - [2.1.2] - exist function char vs string array #2
 - [2.2.2] - installing on paths with spaces in fixed
+- [3.0.0] - .git GitHub urls rewritten to zipball (with -t tag/branch/hash); non-GitHub .git urls use git clone; pim search implemented

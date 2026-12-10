@@ -1,10 +1,13 @@
 classdef PimPackage < handle
-    %PACKAGEMETA Summary of this class goes here
-    %   Detailed explanation goes here
+    %PIMPACKAGE A package installed (or about to be installed) by pim
 
     properties
-        name string = "";
-        url string = ""
+        name string = "";           % what pim calls it (what you type to uninstall it)
+        declaredName string = ""    % what its own version.txt calls it, if it says
+        version string = ""         % line 1 of its version.txt, if it has one
+        nameIsGuess logical = false % name was guessed from the url; version.txt may still change it on install
+        url string = ""             % where it came from (a path for local installs)
+        searched logical = false    % url was found by searching GitHub, not given with -u
         internalDir string = "";
         releaseTag string = ""
         addPath logical = true;
@@ -16,10 +19,14 @@ classdef PimPackage < handle
         mdir string = ""
         downloadDate
 
-        query string
+        query string = ""
     end
 
     methods
+        % quotes are stripped so paths from requirements files can be quoted
+        function set.url(obj,val)
+            obj.url = strrep(string(val),'"','');
+        end
         function set.internalDir(obj,val)
             obj.internalDir = strrep(string(val),'"','');
         end
@@ -33,44 +40,109 @@ classdef PimPackage < handle
     end
 
     methods
+        function s = toStruct(pkg)
+            % plain struct of all properties, for storing in MATLAB prefs
+            % (storing the object itself breaks if this class ever changes)
+            for name = string(properties(pkg))'
+                s.(name) = pkg.(name);
+            end
+        end
+
+        function inPlace = isInPlace(pkg)
+            % true if pim uses the user's own folder (installed with --local -e)
+            inPlace = pkg.localInstall && pkg.noRmdirOnUninstall;
+        end
+
+        function refreshPathFolders(pkg)
+            % A folder used in place is the user's own, so its pathlist.txt
+            % (or folder layout) and the name in its version.txt can change
+            % after install. Work them out again, in memory only. Packages pim copied are left as
+            % installed; update or reinstall them to pick up changes.
+            if ~isfolder(pkg.installDir)
+                return;
+            end
+            if pkg.isInPlace()
+                info = pimutil.readVersionFile(pkg.installDir);
+                pkg.mdir = findMDirOfPackage(pkg);
+                pkg.declaredName = info.name;
+                pkg.version = info.version;
+            elseif pkg.version == ""
+                % installed by an older pim, which didn't keep the version
+                pkg.version = pimutil.readVersionFile(pkg.installDir).version;
+            end
+        end
+
+        function line = toRequirementsLine(pkg, defaultInstallDir)
+            % one line of a requirements file (pim install -i) that installs
+            % this package again; defaultInstallDir is left out of the line
+            inPlace = pkg.isInPlace();
+            parts = pkg.name;
+            if inPlace
+                parts(end+1) = "-u " + quoteIfNeeded(pkg.installDir) + " --local -e";
+            elseif pkg.localInstall
+                parts(end+1) = "-u " + quoteIfNeeded(pkg.url) + " --local";
+            elseif pkg.url ~= ""
+                parts(end+1) = "-u " + quoteIfNeeded(pkg.url);
+            end
+            if ~pkg.localInstall && pkg.releaseTag ~= ""
+                parts(end+1) = "-t " + pkg.releaseTag;
+            end
+            if pkg.internalDir ~= ""
+                parts(end+1) = "-n " + quoteIfNeeded(pkg.internalDir);
+            end
+            if pkg.addAllDirsToPath
+                parts(end+1) = "--all-paths";
+            end
+            if ~pkg.addPath
+                parts(end+1) = "--no-paths";
+            end
+            if ~inPlace && ~strcmpi(fileparts(pkg.installDir), defaultInstallDir)
+                parts(end+1) = "-d " + quoteIfNeeded(string(fileparts(pkg.installDir)));
+            end
+            line = strjoin(parts, " ");
+        end
+    end
+
+    methods (Static)
+        function pkg = fromStruct(s)
+            % rebuild a PimPackage from a struct made by toStruct; fields
+            % that are no longer properties are ignored
+            pkg = PimPackage();
+            for name = string(fieldnames(s))'
+                if isprop(pkg, name)
+                    pkg.(name) = s.(name);
+                end
+            end
+        end
+    end
+
+    methods
         function remove(pkg,opts)
+            % take the package off the path and delete it (the caller has
+            % already listed it and asked for confirmation)
             arguments
                 pkg PimPackage
                 opts PimOpts
             end
 
-            % delete package directories if they exist
-            disp(i18n('remove_start', '1', pkg.name));
-            if ~opts.force
-                reply = input(i18n('confirm'), 's');
-                if isempty(reply)
-                    reply = i18n('confirm_yes');
-                end
-                if ~strcmpi(reply(1), i18n('confirm_yes'))
-                    disp(i18n('confirm_nvm'));
-                    return;
-                end
-            end
-            % remove from path
-            pkg.UpdatePath(opts.debug,isRemove=true);
+            pkg.UpdatePath(false,isRemove=true);
 
             % check for uninstall file
             checkForFileAndRun(pkg.installDir, 'uninstall.m', opts);
 
-            if exist(pkg.installDir, 'dir')
-                % remove old directory
+            if isfolder(pkg.installDir)
                 if ~pkg.noRmdirOnUninstall
                     rmdir(pkg.installDir, 's');
                 else
-                    disp(i18n('remove_preexist', pkg.installDir));
+                    fprintf('Not removing directory because it was pre-existing before install: ''%s''\n', pkg.installDir);
                 end
             end
         end
 
-        function success = UpdatePath(pkg,debug,fopts)
+        function success = UpdatePath(pkg,dryRun,fopts)
             arguments
                 pkg
-                debug = false;
+                dryRun = false;
                 fopts.isRemove = false;
             end
             success = false;
@@ -79,124 +151,161 @@ classdef PimPackage < handle
             end
             for i = 1:length(pkg.mdir)
                 dirPath = fullfile(pkg.installDir, pkg.mdir(i));
-                if exist(dirPath, 'dir')
+                if isfolder(dirPath)
                     success = true;
-                    if ~debug
-                        if  fopts.isRemove
-                            disp(i18n('updatepath_rm', dirPath));
-                            rmpath(dirPath);
-                        else
-                            disp(i18n('updatepath_op', dirPath));
-                            addpath(dirPath);
-                        end
+                    if fopts.isRemove
+                        verb = 'Removing path';
+                        dryVerb = 'Would remove from path';
+                        action = @(d) rmpath(d);
+                    else
+                        verb = 'Adding to path';
+                        dryVerb = 'Would add to path';
+                        action = @(d) addpath(d);
                     end
-
-                    % add all folders to path
+                    if dryRun
+                        fprintf('%s: ''%s''\n', dryVerb, dirPath);
+                        continue;
+                    end
+                    fprintf('%s: ''%s''\n', verb, dirPath);
                     if pkg.addAllDirsToPath
-                        disp(i18n('updatepath_all'));
-                        if  fopts.isRemove
-                            rmpath(genpath(dirPath));
-                        else
-                            addpath(genpath(dirPath));
-                        end
+                        fprintf('...and all its sub-folders (--all-paths).\n');
+                        action(genpath(dirPath)); % includes dirPath itself
+                    else
+                        action(dirPath);
                     end
                 else
-                    warning(i18n('updatepath_404', dirPath));
+                    warning('Path to package does not exist: %s', dirPath);
                 end
             end
         end
 
         function isOk = install(pkg,opts)
+            % Install the package by downloading url, unzipping, and finding paths to add.
+            %
+            % The files are fetched into a staging folder first. Only when that
+            % has worked is the name settled (a name the user left out comes from
+            % version.txt) and the staging folder moved to its place, so a failed
+            % download or update never touches the previous copy.
             arguments
                 pkg PimPackage
-                opts
+                opts PimOpts
             end
-            % install package by downloading url, unzipping, and finding paths to add
+            isOk = false;
+            replace = opts.force || opts.replace;
+            inPlace = opts.localInstall && opts.localInstallUseLocal;
+            target = pkg.installDir; % where it will live (an in-place install lives in the user's folder)
+
+            % a typed name is known already, so a clash is reported before downloading
+            if ~pkg.nameIsGuess && isfolder(target) && ~replace
+                warning('pim:folderExists', ['Could not install because folder already exists. ' ...
+                    'Try adding ''--force'' to overwrite.']);
+                return;
+            end
+
+            if inPlace
+                % nothing is copied: the folder is only checked and then used where it is
+                if ~fetchPackage(pkg, opts)
+                    warning('pim:installFailed', 'Could not install ''%s''.', pkg.name);
+                    return;
+                end
+                if isfolder(target)
+                    rmdir(target, 's'); % an earlier copy made by pim
+                end
+            else
+                parent = string(fileparts(target));
+                if ~isfolder(parent)
+                    mkdir(parent);
+                end
+                staging = fullfile(parent, sprintf('.pim-staging-%d', randi(1e9)));
+                cleanup = onCleanup(@() removeFolder(staging)); %#ok<NASGU>
+
+                pkg.installDir = staging;
+                try
+                    fetched = fetchPackage(pkg, opts);
+                catch err
+                    pkg.installDir = target;
+                    rethrow(err);
+                end
+                if ~fetched
+                    pkg.installDir = target;
+                    warning('pim:installFailed', 'Could not install ''%s''.', pkg.name);
+                    return;
+                end
+
+                if pkg.nameIsGuess
+                    % no name was given: the package's own version.txt gets the
+                    % say, and the name guessed from the url is the fallback
+                    pkg.nameIsGuess = false;
+                    declared = pimutil.readVersionFile(staging).name;
+                    if declared ~= ""
+                        fprintf('Using the name ''%s'' from version.txt.\n', declared);
+                        pkg.name = declared;
+                        pkg.query = declared;
+                        target = fullfile(parent, declared);
+                    else
+                        fprintf(['No name in version.txt: using ''%s'' from the url. If other packages need ' ...
+                            'it under another name, put that name on line 2 of version.txt.\n'], pkg.name);
+                    end
+                end
+                pkg.installDir = target;
+
+                backup = "";
+                if isfolder(target)
+                    if ~replace
+                        warning('pim:folderExists', ['Could not install ''%s'': the folder ''%s'' already exists. ' ...
+                            'Try adding ''--force'' to overwrite, or use ''pim update''.'], pkg.name, target);
+                        return;
+                    end
+                    fprintf('Moving previous version aside.\n');
+                    backup = target + "_pim_old";
+                    removeFolder(backup);
+                    movefile(target, backup);
+                end
+                try
+                    if ~isfolder(fileparts(target))
+                        mkdir(fileparts(target));
+                    end
+                    movefile(staging, target);
+                catch err
+                    if backup ~= "" && isfolder(backup)
+                        movefile(backup, target);
+                        fprintf('Restored the previous version.\n');
+                    end
+                    rethrow(err);
+                end
+                removeFolder(backup);
+            end
+
             isOk = true;
-
-            % check for previous package
-            if exist(pkg.installDir, 'dir') && ~opts.force
-                warning(i18n('install_conflict'));
-                isOk = false;
-                return;
-            elseif exist(pkg.installDir, 'dir')
-                % remove old directory
-                disp(i18n('install_remove_previous'));
-                rmdir(pkg.installDir, 's');
-            end
-
-            if (                                                                    ...
-                    ~opts.localInstall                                                  ...
-                    && ~contains(pkg.url, '.git')                         ...
-                    && contains(pkg.url, 'github.com')                    ...
-                    )
-                % install with git clone because not on github
-                isOk = checkoutFromUrl(pkg);
-                if ~isOk
-                    warning(i18n('install_git_error'));
-                end
-            elseif ~opts.localInstall
-                % download zip
-                pkg.url = handleCustomUrl(pkg.url);
-                [isOk, pkg] = unzipFromUrl(pkg);
-                if (                                                                ...
-                        ~isOk                                                           ...
-                        && ~contains(pkg.url, 'github.com')                 ...
-                        && contains(pkg.url, '.git')                        ...
-                        )
-                    warning(i18n('install_add_git_ext'));
-                elseif ~isOk
-                    warning(i18n('install_download_error'));
-                end
-            else % local install (using pre-existing local directory)
-                % make sure path exists
-                if ~exist(pkg.url, 'dir')
-                    warning(i18n('install_nosuchdir', pkg.url));
-                    isOk = false; return;
-                end
-
-                % copy directory to installDir
-                if ~opts.localInstallUseLocal
-                    if ~exist(pkg.url, 'dir')
-                        warning(i18n('install_404', pkg.url));
-                        isOk = false; return;
-                    end
-                    mkdir(pkg.installDir);
-                    isOk = copyfile(pkg.url, pkg.installDir);
-                    if ~isOk
-                        warning(i18n('install_error_local'));
-                    end
-                else % no copy; just track the provided path
-                    % make sure we have absolute path
-                    file=java.io.File(pkg.url);
-                    if file.isAbsolute()
-                        absPath = pkg.url;
-                    else
-                        absPath = char(file.getCanonicalPath());
-                    end
-                    if ~file.isDirectory
-                        warning(i18n('install_404', absPath));
-                        isOk = false; return;
-                    else
-                        pkg.installDir = absPath;
-                    end
-                end
-            end
-            if ~isOk
-                warning(i18n('install_error', pkg.name));
-                return;
-            end
-            pkg.downloadDate = datestr(datetime);
+            pkg.downloadDate = datetime('now');
             pkg.mdir = findMDirOfPackage(pkg);
+            info = pimutil.readVersionFile(pkg.installDir);
+            pkg.declaredName = info.name;
+            pkg.version = info.version;
 
-            if isOk
-                % check for install.m and run after confirming
-                checkForFileAndRun(pkg.installDir, 'install.m', opts);
-            end
-
+            % check for install.m and run after confirming
+            checkForFileAndRun(pkg.installDir, 'install.m', opts);
         end
 
 
     end
 end
 
+function removeFolder(folder)
+% delete a folder and everything in it, if it exists
+if folder ~= "" && isfolder(folder)
+    try
+        rmdir(folder, 's');
+    catch
+        warning('pim:cannotDelete', 'Could not delete ''%s''. You can delete it yourself.', folder);
+    end
+end
+end
+
+function s = quoteIfNeeded(s)
+% quote a value for a requirements file if it contains spaces
+s = string(s);
+if ~isempty(regexp(s, '\s', 'once'))
+    s = """" + s + """";
+end
+end
