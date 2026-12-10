@@ -11,15 +11,13 @@ Recommended follow-ups. Tick items off as they are done.
 - [x] **File Exchange: made unsupported** - search, urls and tests removed; File Exchange urls give an error pointing at the linked GitHub repo.
 - [x] **Test under `-nojvm`** - offline suite passes on R2026b with `-nojvm`, and on R2025a / R2025b.
 - [x] **Version bump** - 3.0.0 (breaking: File Exchange and `--github-first` removed, `pim freeze` output is now a requirements file).
-- [x] **Dependency hygiene** - installing an installed package says so, and warns if the tag differs; `pim update [name]` added. A failed `--force` / update puts the previous copy back.
+- [x] **Package dependencies** - `requirements.txt` in a package (name, `name>=version`, `owner/name`, `-u`, `-t`); missing ones are installed (nested too), installed ones are never replaced and match by name or version.txt name; minimum versions only, warnings not solving; `pim init` warns, `pim uninstall` notes what needs the package. pim stores each package's version.
+- [x] **Reinstall hygiene** - installing an installed package says so, and warns if the tag differs; `pim update [name]` added. A failed `--force` / update puts the previous copy back.
 - [x] **`freeze` / requirements round-trip** - `pim freeze` prints a requirements file (`-o file` to save it); tested with copied, in-place (`-e`) and git packages, including a path with spaces.
 - [x] **Clean up `PimOpts`** - duplicate defaults and unused options removed, `switch`-based parser, duplicate `isfolder(pkg.url)` check removed.
 - [x] **`pim set` removed** - it hadn't worked since 2.2.0. Packages used in place (`-e`) now re-read `pathlist.txt` every time pim runs, so editing it is picked up by `pim init`; copied packages pick changes up with `pim update`. `pim init` also drops folders of a package that are no longer wanted from the path.
 - [x] **Names from `version.txt`** - line 1 version, optional line 2 name; `pim install -u <folder or url>` can leave the name out (for a url it is read after download, via a staging folder; falls back to the folder / repo name); mismatches and duplicate names warn.
 - [x] **Safer `uninstall` / `clear`** - list what will be removed (and whether the folder is kept), `--dry-run` on install, uninstall, update, clear and init.
-
-## Ideas
-- [ ] **Package dependencies** - design so far: a `requirements.txt` shipped in the package (same format as `pim install -i`, so `baff -u <url> -t <tag>`); a dependency is satisfied by any installed package whose name *or* version.txt name matches, whatever its source; a local `-e` copy always wins over fetching a remote one; no version solver (first installed wins, with the existing tag warning); never auto-remove on uninstall but warn "required by ..."; `pim init` only warns about missing ones; do not pass `--force` on to dependencies (their `install.m` still asks); reject `--local` lines in a package's requirements. Needs pim 3.0+ (older pim silently ignores the file).
 
 ## Decided against
 - **CI** - changes are rare (about once a year), so check locally instead.

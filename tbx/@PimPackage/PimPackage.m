@@ -4,6 +4,7 @@ classdef PimPackage < handle
     properties
         name string = "";           % what pim calls it (what you type to uninstall it)
         declaredName string = ""    % what its own version.txt calls it, if it says
+        version string = ""         % line 1 of its version.txt, if it has one
         nameIsGuess logical = false % name was guessed from the url; version.txt may still change it on install
         url string = ""             % where it came from (a path for local installs)
         searched logical = false    % url was found by searching GitHub, not given with -u
@@ -57,9 +58,17 @@ classdef PimPackage < handle
             % (or folder layout) and the name in its version.txt can change
             % after install. Work them out again, in memory only. Packages pim copied are left as
             % installed; update or reinstall them to pick up changes.
-            if pkg.isInPlace() && isfolder(pkg.installDir)
+            if ~isfolder(pkg.installDir)
+                return;
+            end
+            if pkg.isInPlace()
+                info = pimutil.readVersionFile(pkg.installDir);
                 pkg.mdir = findMDirOfPackage(pkg);
-                pkg.declaredName = pimutil.readVersionFile(pkg.installDir).name;
+                pkg.declaredName = info.name;
+                pkg.version = info.version;
+            elseif pkg.version == ""
+                % installed by an older pim, which didn't keep the version
+                pkg.version = pimutil.readVersionFile(pkg.installDir).version;
             end
         end
 
@@ -270,7 +279,9 @@ classdef PimPackage < handle
             isOk = true;
             pkg.downloadDate = datetime('now');
             pkg.mdir = findMDirOfPackage(pkg);
-            pkg.declaredName = pimutil.readVersionFile(pkg.installDir).name;
+            info = pimutil.readVersionFile(pkg.installDir);
+            pkg.declaredName = info.name;
+            pkg.version = info.version;
 
             % check for install.m and run after confirming
             checkForFileAndRun(pkg.installDir, 'install.m', opts);

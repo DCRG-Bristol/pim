@@ -123,6 +123,25 @@ Keeping the version on line 1 means code that reads only the first line (e.g. a 
 - For a package installed in place (`-e`), the name is read from `version.txt` each time pim runs.
 - For a url, pim downloads the package first and then takes the name from its `version.txt`. If there is no name there it uses the repository or file name from the url (and says so). So `pim install -u https://github.com/owner/some-repo.git` installs under whatever name the package gives itself, even if the repository is called something else. Downloads go into a temporary `.pim-staging-*` folder first, so an existing copy is only replaced once the new one has arrived.
 
+Dependencies
+------------------------------
+
+A package can list the packages it needs in a file called `requirements.txt` at its top level. The format is the same as `pim install -i`, with an optional minimum version after the name:
+
+::
+
+    baff
+    utils>=0.2.0
+    owner/maths>=1.0 -u https://github.com/owner/maths.git -t v1.0.2
+
+- **Installing**: after a package is installed, pim reads its `requirements.txt`. Anything not installed yet is installed too (and its own `requirements.txt` after that, so nested dependencies work). A needed package with no `-u` is looked up on GitHub by name, so give a url for anything that isn't easy to find. `owner/name` is shorthand for `https://github.com/owner/name.git`.
+- **Already installed**: a package that is already there is never replaced, whatever its source. It counts if its pim name *or* the name on line 2 of its `version.txt` matches, ignoring case and any `owner/` prefix. A package you use in place (`-e`) satisfies any tag. `--force` is not passed on to dependencies, so their `install.m` still asks first.
+- **Versions**: `name>=0.2.0` is checked against line 1 of the installed package's `version.txt` (numbers compared part by part, so `1.10` is newer than `1.9`, and missing parts count as 0). If the installed copy is too old, or has no version, pim warns and suggests `pim update name`. It does not choose or change versions for you: there is no solver, and if two packages want different tags of the same package, the first one installed stays and pim warns about the other.
+- **Init and uninstall**: `pim init` warns about needed packages that are missing or too old. `pim uninstall` still removes what you ask for, but first says which other installed packages need it.
+- **Not allowed in a shipped file**: `--local`, `-e`, `-d`, `-c`, `--force` and similar options that change where or how pim installs. A line pim can't read (e.g. a Python `requirements.txt`) is skipped, with one warning.
+
+pim remembers each package's version (shown by `pim update`, `pim uninstall` and when you try to install something that is already installed). Older versions of pim ignore `requirements.txt`, so a package that depends on others still installs with them, just without the dependencies being fetched.
+
 What it does
 ---------------
 

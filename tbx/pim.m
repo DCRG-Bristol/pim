@@ -22,6 +22,18 @@ function pim(action, varargin)
 %   0.1.0.8
 %   baff
 %
+% A package can list the packages it needs in a file called requirements.txt,
+% one per line, in the same format as 'pim install -i' (lines starting with %
+% or # are comments). 'pim install' installs what is missing, and warns if an
+% installed copy is older than the version asked for:
+%   baff                          any installed copy of baff will do
+%   baff>=0.1.0                   at least version 0.1.0 (from its version.txt)
+%   baff>=0.1.0 -u https://github.com/owner/baff.git -t v0.1.2
+%   owner/baff>=0.1.0             shorthand for github.com/owner/baff
+% A package already installed (under that name or the name in its version.txt)
+% is never replaced, including one used in place (-e). 'pim init' warns about
+% needs that are not met; 'pim uninstall' says what needs the package.
+%
 %
 % Examples:
 %
@@ -145,6 +157,7 @@ if opts.dryRun
 else
     fprintf('Added paths for %d package(s).\n', count);
 end
+warnAboutDependencies(opts);
 end
 
 function removeStalePaths(opts)
@@ -236,6 +249,7 @@ for pkg = pkgs
         fprintf('     %s (folder is deleted)\n', pkg.installDir);
     end
 end
+reportDependants(pkgs, opts);
 if opts.dryRun
     fprintf('Dry run: nothing was removed.\n');
     return;
@@ -286,6 +300,11 @@ if opts.dryRun
     else
         fprintf('Would copy the local folder ''%s'' to ''%s''.\n', pkg.url, pkg.installDir);
     end
+    if opts.localInstall
+        previewDependencies(pkg.url, opts);
+    else
+        fprintf('Its requirements.txt, if it has one, is checked after the download.\n');
+    end
     return;
 end
 
@@ -315,6 +334,7 @@ if isOk
         fprintf('Updating paths.\n');
         pkg.UpdatePath(false);
     end
+    checkDependencies(pkg, opts);
 else
     restorePaths(previous);
 end
@@ -441,11 +461,18 @@ skip = true;
 old = opts.meta(find(ix, 1));
 if old.releaseTag == pkg.releaseTag
     fprintf(['''%s'' is already installed (%s). Use --force to reinstall it, ' ...
-        'or ''pim update %s'' to get the latest version.\n'], pkg.name, tagText(old.releaseTag), pkg.name);
+        'or ''pim update %s'' to get the latest version.\n'], pkg.name, installedText(old), pkg.name);
 else
     warning('pim:alreadyInstalled', ...
         '''%s'' is already installed (%s), not %s as requested. Use --force to replace it.', ...
-        pkg.name, tagText(old.releaseTag), tagText(pkg.releaseTag));
+        pkg.name, installedText(old), tagText(pkg.releaseTag));
+end
+end
+
+function text = installedText(pkg)
+text = tagText(pkg.releaseTag);
+if pkg.version ~= ""
+    text = text + ", version " + pkg.version;
 end
 end
 
@@ -462,8 +489,139 @@ text = pkg.name;
 if ~(pkg.releaseTag == "")
     text = text + "==" + pkg.releaseTag;
 end
+if pkg.version ~= ""
+    text = text + " (version " + pkg.version + ")";
+end
 end
 
+
+%% dependencies (the requirements.txt a package ships with)
+
+function checkDependencies(pkg, opts)
+% after pkg is installed: install what its requirements.txt lists that is
+% missing, and warn about what is installed but too old
+deps = readDependencies(pkg.installDir);
+if isempty(deps)
+    return;
+end
+fprintf('''%s'' needs %d other package(s): checking.\n', pkg.name, numel(deps));
+for dep = deps
+    have = findInstalled(dep.name, getMetadata());
+    if isempty(have)
+        installDependency(pkg, dep, opts);
+        have = findInstalled(dep.name, getMetadata());
+        if isempty(have)
+            continue; % it has said why
+        end
+    else
+        fprintf('''%s'' is already installed (%s).\n', dep.name, installedText(have));
+    end
+    reportDependency(pkg.name, dep, have, true);
+end
+end
+
+function installDependency(parent, dep, opts)
+% install one needed package, in the same install folder and collection as
+% the package that needs it. --force is not passed on: a package that is
+% already there is never replaced.
+fprintf('Installing ''%s'', needed by ''%s''.\n', dep.name, parent.name);
+args = [{char(dep.name)} dep.args {'-d', char(opts.installDir)}];
+if ~strcmpi(opts.collection, 'default')
+    args = [args {'-c', char(opts.collection)}];
+end
+try
+    [dpkg, dopts] = PimOpts.Default();
+    [dpkg, dopts] = dopts.Parse(dpkg, 'install', args{:});
+    validateArgs(dpkg, dopts);
+    dopts.meta = getMetadata();
+    chooseName(dpkg, dopts);
+    isOk = installPackage(dpkg, dopts);
+catch err
+    warning('pim:dependencyFailed', 'Could not install ''%s'', needed by ''%s'': %s', ...
+        dep.name, parent.name, err.message);
+    return;
+end
+if ~isOk
+    warning('pim:dependencyFailed', ['Could not install ''%s'', needed by ''%s''. ' ...
+        'Install it yourself: pim install %s'], dep.name, parent.name, dep.name);
+end
+end
+
+function reportDependency(parentName, dep, have, checkTag)
+% warn if the installed package have doesn't meet what parentName asks for
+if dep.minVersion ~= ""
+    if have.version == ""
+        warning('pim:dependencyNoVersion', ['''%s'' needs ''%s'' version %s or newer, but the installed ' ...
+            '''%s'' has no version on line 1 of its version.txt, so this can''t be checked.'], ...
+            parentName, dep.name, dep.minVersion, have.name);
+    elseif pimutil.compareVersions(have.version, dep.minVersion) < 0
+        warning('pim:dependencyTooOld', ['''%s'' needs ''%s'' version %s or newer, but version %s is installed. ' ...
+            'Update it with: pim update %s'], parentName, dep.name, dep.minVersion, have.version, have.name);
+    end
+end
+if checkTag && dep.tag ~= "" && ~have.isInPlace() && have.releaseTag ~= dep.tag
+    warning('pim:dependencyTag', ['''%s'' asks for ''%s'' at tag %s, but %s is installed. ' ...
+        'The installed copy is kept. To change it: pim install %s -u <url> -t %s --force'], ...
+        parentName, dep.name, dep.tag, tagText(have.releaseTag), dep.name, dep.tag);
+end
+end
+
+function have = findInstalled(name, meta)
+% the installed package that goes by name (its pim name or the name in its version.txt)
+have = PimPackage.empty;
+for ii = 1:numel(meta)
+    if goesBy(meta(ii), name)
+        have = meta(ii);
+        return;
+    end
+end
+end
+
+function yes = goesBy(pkg, name)
+yes = pimutil.sameName(name, pkg.name) || pimutil.sameName(name, pkg.declaredName);
+end
+
+function previewDependencies(folder, opts)
+% for --dry-run of a local install, where the requirements.txt can be read now
+for dep = readDependencies(folder)
+    if isempty(findInstalled(dep.name, opts.meta))
+        fprintf('Would also install ''%s'' (needed).\n', dep.name);
+    else
+        fprintf('Needs ''%s'', which is already installed.\n', dep.name);
+    end
+end
+end
+
+function warnAboutDependencies(opts)
+% at 'pim init': warn about needed packages that are missing or too old
+for pkg = opts.meta
+    for dep = readDependencies(pkg.installDir)
+        have = findInstalled(dep.name, opts.meta);
+        if isempty(have)
+            warning('pim:missingDependency', ['''%s'' needs ''%s'', which is not installed. ' ...
+                'Install it with: pim install %s'], pkg.name, dep.name, strjoin([dep.name string(dep.args)], " "));
+        else
+            reportDependency(pkg.name, dep, have, false);
+        end
+    end
+end
+end
+
+function reportDependants(pkgs, opts)
+% before uninstalling: say which of the packages staying installed need these
+for other = opts.meta
+    if any(arrayfun(@(p) strcmpi(p.name, other.name), pkgs))
+        continue; % going too
+    end
+    for dep = readDependencies(other.installDir)
+        for pkg = pkgs
+            if goesBy(pkg, dep.name)
+                fprintf('   Note: ''%s'' needs ''%s'' (its requirements.txt).\n', other.name, pkg.name);
+            end
+        end
+    end
+end
+end
 
 %% package list, stored in the MATLAB preferences
 
