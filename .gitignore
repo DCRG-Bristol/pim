@@ -3,12 +3,5 @@
 *.m~
 _old/
 *.asv
-
-# exclude everything
-tbx/pim-packages/*
-# tbx/pim-packages/**/*
 *.mltbx
-
-
-
-
+pim.prj.bak

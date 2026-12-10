@@ -7,11 +7,18 @@ and this project adheres to [Explicit Versioning](https://github.com/exadra37-ve
 
 ## [Unreleased]
 ### Added
+- Unreleased - PIM_INSTALL_DIR and PIM_PREF_GROUP environment variables (override default install dir / prefs group)
+- Unreleased - class-based tests (test/InstallTest, MetadataTest) visible in the Test Browser, run in a sandboxed prefs group and install dir
 - [2.2.1] - pim clear to uninstall everything
 ### Changed
+- Unreleased - default install dir is now a hidden per-user folder (%LOCALAPPDATA%\pim\packages on Windows, ~/.pim/packages elsewhere); existing installs are unaffected
+- Unreleased - package list stored in prefs as plain structs (old format upgraded automatically, backup kept in pref meta_backup); an unreadable list now errors instead of being overwritten
+- Unreleased - messages inlined; pim_nls.mat, i18n and pim_config removed
+- Unreleased - datestr replaced by datetime; exist(...,'dir') replaced by isfolder/isfile
 - [2.2.1] - now saves preferences to matlab preferences rather than a .mat file
 ### Deprecated
 ### Removed
+- Unreleased - Dockerfile; Java dependency (java.io.File), which is absent from MATLAB R2026b -batch/Runtime
 ### Fixed
 - [2.1.2] - exist function char vs string array #2
 - [2.2.2] - installing on paths with spaces in fixed
