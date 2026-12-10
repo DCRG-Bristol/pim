@@ -93,7 +93,7 @@ __Install/uninstall packages in a specific directory:__
 >> pim install matlab2tikz -d /Users/mobeets/mypath
 ```
 
-Note that the default installation directory is `pim-packages/`.
+Note that the default installation directory is a hidden per-user folder (see below).
 
 ## Installing multiple packages from file
 
@@ -107,7 +107,7 @@ To automatically confirm installation without being prompted, set `--force`.
 
 ## What it does
 
-By default, pim installs all Matlab packages to the directory `pim-packages/`. (You can edit `pim_config.m` to specify a custom default installation directory.)
+By default, pim installs all Matlab packages to the hidden per-user folder (`%LOCALAPPDATA%\pim\packages` on Windows, `~/.pim/packages` on macOS and Linux), outside the toolbox so upgrading pim never deletes your packages. Use `-d <dir>` to install somewhere else, or set the `PIM_INSTALL_DIR` environment variable to change the default.
 
 If you restart Matlab, you'll want to run `pim init` to re-add all the folders in the installation directory to your Matlab path. Better yet, just run `pim init` from your Matlab [startup script](http://www.mathworks.com/help/matlab/ref/startup.html).
 

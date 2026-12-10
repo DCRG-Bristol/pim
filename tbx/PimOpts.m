@@ -43,14 +43,14 @@ classdef PimOpts
                     pkg.query = '';
                     return;
                 otherwise
-                    error(i18n('parseargs_noargin'));
+                    error('Package or file name not specified.');
             end
         end
         % check for parameters, passed as name-value pairs
         usedNextArg = false;
         function nextArg = getNextArg(remainingArgs, ii, curArg)
             if numel(remainingArgs) <= ii
-                error(i18n('getnextarg_noargin', curArg));
+                error('No value was given for ''%s''. Name-value pair arguments require a name followed by a value.', curArg);
             end
             nextArg = remainingArgs{ii+1};
         end
@@ -129,9 +129,8 @@ classdef PimOpts
     methods(Static)
         function [pkg,opts] = Default()
             pkg = PimPackage();
-            % set default directory to install packages
-            curdir = fileparts(mfilename('fullpath'));
-            DEFAULT_INSTALL_DIR = fullfile(curdir, 'pim-packages');
+            % set default directory to install packages (hidden, per user)
+            DEFAULT_INSTALL_DIR = pimutil.defaultInstallDir();
 
             % search github before searching Matlab File Exchange?
             DEFAULT_CHECK_GITHUB_FIRST = false;

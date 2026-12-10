@@ -70,7 +70,7 @@ end
 [pkg, opts] = opts.Parse(pkg, action, varargin{:});
 validateArgs(pkg, opts);
 if opts.debug
-    warning(i18n('debug_message'));
+    warning('Debug mode. No packages will actually be installed, or added to metadata or paths.');
 end
 
 % installing from requirements
@@ -96,6 +96,12 @@ if strcmpi(opts.action, 'freeze')
     return;
 end
 
+% pim search
+if strcmpi(opts.action, 'search')
+    findUrl(pkg, opts);
+    return;
+end
+
 % pim uninstall
 if strcmpi(opts.action, 'uninstall')
     removePackage(pkg, opts);
@@ -105,28 +111,22 @@ end
 if strcmpi(opts.action, 'clear')
     pkgs = [opts.meta];
     names = [pkgs.name];
-    disp(i18n('remove_start', string(numel(names)), strjoin(names,', ')));
-    if ~opts.force
-        reply = input(i18n('confirm'), 's');
-        if isempty(reply)
-            reply = i18n('confirm_yes');
-        end
-        if ~strcmpi(reply(1), i18n('confirm_yes'))
-            disp(i18n('confirm_nvm'));
-            return;
-        end
+    fprintf('Removing %s package(s) named ''%s''.\n', string(numel(names)), strjoin(names,', '));
+    if ~opts.force && ~pimutil.confirm()
+        fprintf('Forget I asked.\n');
+        return;
     end
     opts.force = true;
     for i = pkgs
         removePackage(i, opts);
     end
-    setpref('pim','meta',PimPackage.empty);
+    saveMetadata(PimPackage.empty);
     return;
 end
 
 if strcmpi(opts.action, 'install')
     pkg.installDir = fullfile(opts.installDir, pkg.name);
-    disp(i18n('setup_start', pkg.name));
+    fprintf('Creating ''%s'' collection.\n', pkg.name);
     % get url
     if pkg.url == ""
         pkg.url = findUrl(pkg, opts);
@@ -134,15 +134,15 @@ if strcmpi(opts.action, 'install')
     % download package and add to metadata
     if pkg.url ~= ""
         if ~opts.localInstall
-            disp(i18n('setup_download', pkg.url));
+            fprintf('Downloading ''%s''.\n', pkg.url);
         else
-            disp(i18n('setup_install', pkg.name));
+            fprintf('Installing local package ''%s''.\n', pkg.name);
         end
         isOk = pkg.install(opts);
         if isOk
             opts.meta = addToMetadata(pkg, opts.meta);
             if ~opts.noPaths
-                disp(i18n('setup_updating'));
+                fprintf('Updating paths.\n');
                 pkg.UpdatePath(opts.debug);
             end
         end
@@ -155,42 +155,34 @@ end
 function removePackage(pkg, opts)
 [~, ix] = indexInMetadata(pkg, opts.meta);
 if ~any(ix)
-    disp(i18n('remove_404', pkg.name));
+    fprintf('No previous versions of ''%s'' installed by pim were found.\n', pkg.name);
     return;
 end
 pkg = opts.meta(ix);
 pkg.remove(opts);
 % write new metadata to file
 opts.meta = opts.meta(~ix);
-setpref('pim','meta',opts.meta)
-disp(i18n('remove_complete'));
-end
-
-function dispTree(name)
-folderNames = dir(name);
-folderNames = {folderNames([folderNames.isdir] == 1).name};
-for i = 1:length(folderNames)
-    if i == length(folderNames)
-        disp([char(9492) char(9472) char(9472) char(9472) folderNames{i}])
-    elseif ~endsWith(folderNames{i}, '.')
-        disp([char(9500) char(9472) char(9472) char(9472) folderNames{i}])
-    end
-end
+saveMetadata(opts.meta)
+fprintf('Uninstallation complete.\n');
 end
 
 function listPackages(opts)
 if isempty(opts.meta)
-    disp(i18n('list_404', opts.installDir));
+    fprintf('No packages currently installed to ''%s''.\n', opts.installDir);
     return;
 end
-disp(i18n('list_current', opts.installDir));
+fprintf('Packages currently installed to ''%s'':\n', opts.installDir);
 for ii = 1:numel(opts.meta)
     package = opts.meta(ii);
     packageName = package.name;
     if ~(package.releaseTag == "")
         packageName = packageName + "==" + package.releaseTag; %#ok<*AGROW>
     end
-    out = " - " + packageName + " (" + string(package.downloadDate) + ")";
+    downloaded = package.downloadDate;
+    if isdatetime(downloaded)
+        downloaded = string(downloaded, "dd-MMM-yyyy HH:mm:ss");
+    end
+    out = " - " + packageName + " (" + string(downloaded) + ")";
     cdir = fileparts(package.installDir);
     if ~strcmpi(cdir, opts.installDir)
         out = out +  " : " + package.installDir;
@@ -201,16 +193,54 @@ end
 
 
 
-function [meta] = getMetadata()
-if ~ispref('pim','meta')
-    try
-    addpref('pim','meta',struct.empty)
-    catch
-    end
-    meta = PimPackage.empty;
+function saveMetadata(meta)
+% store as plain structs rather than PimPackage objects (see PimPackage.toStruct)
+if isempty(meta)
+    s = struct.empty;
 else
-    meta = getpref('pim','meta');
+    s = arrayfun(@(p) p.toStruct(), meta);
 end
+setpref(pimutil.prefGroup(),'meta',s)
+end
+
+function meta = loadMetadata()
+% Read metadata from prefs. Older versions of pim stored PimPackage objects;
+% those are converted to structs here, keeping a backup of the original list.
+% If the stored value can't be read we stop rather than start empty, because
+% the next install would overwrite (and lose) the user's package list.
+group = pimutil.prefGroup();
+meta = PimPackage.empty;
+if ~ispref(group,'meta')
+    return;
+end
+try
+    stored = getpref(group,'meta');
+catch err
+    error('pim:metadataUnreadable', ...
+        ['Could not read pim''s package list from your MATLAB preferences (%s).\n' ...
+         'Your installed packages are untouched. To reset the list run:\n' ...
+         '    rmpref(''%s'',''meta'')'], err.message, group);
+end
+if isa(stored, 'PimPackage')
+    meta = stored(:)';
+    if ~ispref(group,'meta_backup') % keep the first (original) backup only
+        setpref(group,'meta_backup',arrayfun(@(p) p.toStruct(), meta));
+    end
+    saveMetadata(meta);
+elseif isstruct(stored)
+    for ii = 1:numel(stored)
+        meta(end+1) = PimPackage.fromStruct(stored(ii)); %#ok<AGROW>
+    end
+else
+    error('pim:metadataUnreadable', ...
+        ['pim''s package list in your MATLAB preferences has an unexpected format (%s).\n' ...
+         'Your installed packages are untouched. To reset the list run:\n' ...
+         '    rmpref(''%s'',''meta'')'], class(stored), group);
+end
+end
+
+function [meta] = getMetadata()
+meta = loadMetadata();
 
 cleanPackages = PimPackage.empty;
 for ii = 1:numel(meta)
@@ -239,14 +269,14 @@ function meta = addToMetadata(package, meta)
 [~, ix] = indexInMetadata(package, meta);
 if any(ix)
     meta = meta(~ix);
-    disp(i18n('metadata_replace_op', package.name));
+    fprintf('Replacing previous version in metadata in ''%s''\n', package.name);
 else
-    disp(i18n('metadata_add_op', package.name));
+    fprintf('Adding package to metadata in ''%s''.\n', package.name);
 end
 meta = [meta package];
 
 % write to file
-setpref('pim','meta',meta)
+saveMetadata(meta)
 end
 
 function updatePaths(opts)
@@ -263,15 +293,15 @@ if opts.updatePimPaths
     end
 end
 if numel(opts.meta) == 0
-    disp(i18n('updatepaths_404'));
+    fprintf('No packages found in collection.\n');
 else
-    disp(i18n('updatepaths_success', num2str(numel(opts.meta))));
+    fprintf('Added paths for %s package(s).\n', num2str(numel(opts.meta)));
 end
 
 % also add all folders listed in install-dir (optional)
 if opts.updateAllPaths
     c = updateAllPaths(opts, namesAdded);
-    disp(i18n('updatepaths_all', num2str(c)));
+    fprintf('Added paths for %s additional package(s).\n', num2str(c));
 end
 end
 
@@ -288,7 +318,7 @@ for ii = 1:numel(fs)
     if ~ismember(f, namesAlreadyAdded)
         if ~opts.debug
             dirPath = fullfile(opts.installDir, f);
-            disp(pim_config('updatepath_op', dirPath));
+            fprintf('Adding to path: ''%s''\n', dirPath);
             addpath(dirPath);
         end
         c = c + 1;

@@ -5,47 +5,47 @@ function isOk = validateArgs(pkg, opts)
     end
     if pkg.name == "" && opts.inFile == ""
         if ~strcmpi(opts.action, 'freeze') && ~strcmpi(opts.action, 'clear')
-            error(i18n('parseargs_noargin'));
+            error('Package or file name not specified.');
         end
     end
     if ~(opts.inFile == "")
-        assert(pkg.name == "", i18n('validateargs_infile_name'));
-        assert(pkg.url == "", i18n('validateargs_infile_url'));
-        assert(pkg.internalDir == "", i18n('validateargs_infile_internal_dir'));
-        assert(pkg.releaseTag == "", i18n('validateargs_infile_release_tag'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_infile_github_first'));
+        assert(pkg.name == "", 'Cannot specify <name> if installing from a file with the ''in-file'' option.');
+        assert(pkg.url == "", 'Cannot specify ''--url'' if installing from a file with the ''in-file'' option.');
+        assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' if installing from a file with the ''--in-file'' option.');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' if installing from a file with the ''in-file'' option.');
+        assert(~opts.searchGithubFirst, 'Cannot specify ''--github-first'' if installing from a file with the ''in-file'' option.');
     else
-        assert(~opts.approve, i18n('validateargs_infile_approve'));
+        assert(~opts.approve, 'Cannot specify ''--approve'' without installing from a file with the ''in-file'' option.');
     end
     if strcmpi(opts.action, 'uninstall')
-        assert(pkg.url == "", i18n('validateargs_url', 'uninstall'));
-        % assert(pkg.query == "", i18n('validateargs_query', 'uninstall'));
-        assert(pkg.internalDir == "", i18n('validateargs_internal_dir', 'uninstall'));
-        assert(pkg.releaseTag == "", i18n('validateargs_release_tag', 'uninstall'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_github_first', 'uninstall'));
+        assert(pkg.url == "", 'Cannot specify ''--url'' in ''pim %s''', 'uninstall');
+        % assert(pkg.query == "", 'Cannot specify ''--query'' in ''pim %s''', 'uninstall'));
+        assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' in ''pim %s''', 'uninstall');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' in ''pim %s''', 'uninstall');
+        assert(~opts.searchGithubFirst, 'Cannot specify ''--github-first'' in ''pim %s''', 'uninstall');
     end
     if strcmpi(opts.action, 'search')
-        assert(~opts.force, i18n('validateargs_force_conflict', 'search'));
+        assert(~opts.force, 'Cannot combine ''--force'' option with ''--%s''.', 'search');
     end
     if strcmpi(opts.action, 'freeze')
-        assert(~opts.force, i18n('validateargs_force_conflict', 'freeze'));
-        assert(pkg.url == "", i18n('validateargs_url', 'freeze'));
-        assert(pkg.query == "", i18n('validateargs_query', 'freeze'));
-        assert(pkg.internalDir == "", i18n('validateargs_internal_dir', 'freeze'));
-        assert(pkg.releaseTag == "", i18n('validateargs_release_tag', 'freeze'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_github_first', 'freeze'));
+        assert(~opts.force, 'Cannot combine ''--force'' option with ''--%s''.', 'freeze');
+        assert(pkg.url == "", 'Cannot specify ''--url'' in ''pim %s''', 'freeze');
+        assert(pkg.query == "", 'Cannot specify ''--query'' in ''pim %s''', 'freeze');
+        assert(pkg.internalDir == "", 'Cannot specify ''--internal-dir'' in ''pim %s''', 'freeze');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' in ''pim %s''', 'freeze');
+        assert(~opts.searchGithubFirst, 'Cannot specify ''--github-first'' in ''pim %s''', 'freeze');
     end
     if strcmpi(opts.action, 'set')
-        assert(~opts.force, i18n('validateargs_force_conflict', 'set'));
-        assert(pkg.url == "", i18n('validateargs_url', 'set'));
-        assert(pkg.query == "", i18n('validateargs_query', 'set'));
-        assert(pkg.releaseTag == "", i18n('validateargs_release_tag', 'set'));
-        assert(~opts.searchGithubFirst, i18n('validateargs_github_first', 'set'));
+        assert(~opts.force, 'Cannot combine ''--force'' option with ''--%s''.', 'set');
+        assert(pkg.url == "", 'Cannot specify ''--url'' in ''pim %s''', 'set');
+        assert(pkg.query == "", 'Cannot specify ''--query'' in ''pim %s''', 'set');
+        assert(pkg.releaseTag == "", 'Cannot specify ''--release-tag'' in ''pim %s''', 'set');
+        assert(~opts.searchGithubFirst, 'Cannot specify ''--github-first'' in ''pim %s''', 'set');
     end
     if opts.localInstall
-        assert(~(pkg.url == ""), i18n('validateargs_localinstall_nourl'));
+        assert(~(pkg.url == ""), 'Must specify local path with ''-u'' when using the ''--local'' options.');
     end
     if opts.localInstallUseLocal
-        assert(opts.localInstall, i18n('validateargs_uselocal_local'));
+        assert(opts.localInstall, 'Can only specify ''--use-local'' when using the ''--local'' option.');
     end
 end

@@ -25,7 +25,7 @@ function url = findUrlOnGithub(package)
     % take first repo
     item = html.items(1);
 
-    if ~isempty(package.releaseTag)
+    if package.releaseTag ~= ""
         % if release tag set, return the release matching this tag
         url = item.url + "/zipball/" + package.releaseTag;
     else

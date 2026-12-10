@@ -5,27 +5,23 @@ mdir = "";
         return;
     end
     if ~(package.internalDir == "")
-        if exist(fullfile(package.installDir, package.internalDir), 'dir')
+        if isfolder(fullfile(package.installDir, package.internalDir))
         mdir = string(package.internalDir);
             return;
         else
-            warning(i18n('internal_nosuchdir'));
+            warning('Ignoring internal-dir because it did not exist in package. Valid options are:');
             dispTree(package.installDir);
         end
     end
 % check if pathlist file exist if so use this to define mdirs
-pathfile = fullfile(package.installDir, 'pathList.txt');
-if exist(pathfile,'file')
+pathfile = fullfile(package.installDir, 'pathlist.txt');
+if ~isfile(pathfile) % older packages used camel case
+    pathfile = fullfile(package.installDir, 'pathList.txt');
+end
+if isfile(pathfile)
     local_paths = readlines(pathfile);
-    idx = 1;
-    for i = 1:length(local_paths)
-        path2add = fullfile(package.installDir,local_paths(i));
-        file=java.io.File(path2add);
-        if file.exists && file.isDirectory
-            mdir(idx) = local_paths(i);
-            idx = idx+1;
-        end
-    end
+    local_paths = local_paths(strlength(strtrim(local_paths)) > 0);
+    mdir = local_paths(isfolder(fullfile(package.installDir, local_paths)));
     return
 end
 	folderNames = dir(fullfile(package.installDir, '*.m'));
@@ -42,9 +38,8 @@ end
             end
         end
     end
-    warning(i18n('mdir_404'));
-    disp(i18n('mdir_help', package.name));
+    warning('Could not find a folder with .m files. No folders were added to the path.');
+    fprintf('You can manually specify which folder to add to the path by running:\n   >> pim set %s -n [foldername]\nThe following are internal folder names that you can add with this command:\n', package.name);
     dispTree(package.installDir);
-    tree
 end
 

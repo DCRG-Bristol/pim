@@ -15,3 +15,4 @@ and this project adheres to [Explicit Versioning](https://github.com/exadra37-ve
 ### Fixed
 - [2.1.2] - exist function char vs string array #2
 - [2.2.2] - installing on paths with spaces in fixed
+- Unreleased - .git GitHub urls rewritten to zipball (with -t tag/branch/hash); non-GitHub .git urls use git clone; pim search implemented

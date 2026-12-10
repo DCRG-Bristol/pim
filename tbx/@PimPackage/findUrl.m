@@ -19,8 +19,8 @@ else
     end
 end
 if url == ""
-    disp(i18n('url_404'));
+    fprintf('Could not find URL.\n');
 else
-    disp(i18n('url_found', url));
+    fprintf('Found url: %s\n', url);
 end
 end

@@ -33,6 +33,29 @@ classdef PimPackage < handle
     end
 
     methods
+        function s = toStruct(pkg)
+            % plain struct of all properties, for storing in MATLAB prefs
+            % (storing the object itself breaks if this class ever changes)
+            for name = string(properties(pkg))'
+                s.(name) = pkg.(name);
+            end
+        end
+    end
+
+    methods (Static)
+        function pkg = fromStruct(s)
+            % rebuild a PimPackage from a struct made by toStruct; fields
+            % that are no longer properties are ignored
+            pkg = PimPackage();
+            for name = string(fieldnames(s))'
+                if isprop(pkg, name)
+                    pkg.(name) = s.(name);
+                end
+            end
+        end
+    end
+
+    methods
         function remove(pkg,opts)
             arguments
                 pkg PimPackage
@@ -40,16 +63,10 @@ classdef PimPackage < handle
             end
 
             % delete package directories if they exist
-            disp(i18n('remove_start', '1', pkg.name));
-            if ~opts.force
-                reply = input(i18n('confirm'), 's');
-                if isempty(reply)
-                    reply = i18n('confirm_yes');
-                end
-                if ~strcmpi(reply(1), i18n('confirm_yes'))
-                    disp(i18n('confirm_nvm'));
-                    return;
-                end
+            fprintf('Removing %s package(s) named ''%s''.\n', '1', pkg.name);
+            if ~opts.force && ~pimutil.confirm()
+                fprintf('Forget I asked.\n');
+                return;
             end
             % remove from path
             pkg.UpdatePath(opts.debug,isRemove=true);
@@ -57,12 +74,12 @@ classdef PimPackage < handle
             % check for uninstall file
             checkForFileAndRun(pkg.installDir, 'uninstall.m', opts);
 
-            if exist(pkg.installDir, 'dir')
+            if isfolder(pkg.installDir)
                 % remove old directory
                 if ~pkg.noRmdirOnUninstall
                     rmdir(pkg.installDir, 's');
                 else
-                    disp(i18n('remove_preexist', pkg.installDir));
+                    fprintf('Not removing directory because it was pre-existing before install: ''%s''\n', pkg.installDir);
                 end
             end
         end
@@ -79,21 +96,21 @@ classdef PimPackage < handle
             end
             for i = 1:length(pkg.mdir)
                 dirPath = fullfile(pkg.installDir, pkg.mdir(i));
-                if exist(dirPath, 'dir')
+                if isfolder(dirPath)
                     success = true;
                     if ~debug
                         if  fopts.isRemove
-                            disp(i18n('updatepath_rm', dirPath));
+                            fprintf('Removing path: %s\n', dirPath);
                             rmpath(dirPath);
                         else
-                            disp(i18n('updatepath_op', dirPath));
+                            fprintf('Adding to path: ''%s''\n', dirPath);
                             addpath(dirPath);
                         end
                     end
 
                     % add all folders to path
                     if pkg.addAllDirsToPath
-                        disp(i18n('updatepath_all'));
+                        fprintf('Adding paths to all sub-folders via --all-paths.\n');
                         if  fopts.isRemove
                             rmpath(genpath(dirPath));
                         else
@@ -101,7 +118,7 @@ classdef PimPackage < handle
                         end
                     end
                 else
-                    warning(i18n('updatepath_404', dirPath));
+                    warning('Path to package does not exist: %s', dirPath);
                 end
             end
         end
@@ -115,67 +132,54 @@ classdef PimPackage < handle
             isOk = true;
 
             % check for previous package
-            if exist(pkg.installDir, 'dir') && ~opts.force
-                warning(i18n('install_conflict'));
+            if isfolder(pkg.installDir) && ~opts.force
+                warning('Could not install because folder already exists. Try adding ''--force'' to overwrite.');
                 isOk = false;
                 return;
-            elseif exist(pkg.installDir, 'dir')
+            elseif isfolder(pkg.installDir)
                 % remove old directory
-                disp(i18n('install_remove_previous'));
+                fprintf('Removing previous version from disk.\n');
                 rmdir(pkg.installDir, 's');
             end
 
-            if (                                                                    ...
-                    ~opts.localInstall                                                  ...
-                    && ~contains(pkg.url, '.git')                         ...
-                    && contains(pkg.url, 'github.com')                    ...
-                    )
+            isGitUrl = endsWith(pkg.url, '.git');
+            if ~opts.localInstall && isGitUrl && ~contains(pkg.url, 'github.com')
                 % install with git clone because not on github
                 isOk = checkoutFromUrl(pkg);
                 if ~isOk
-                    warning(i18n('install_git_error'));
+                    warning('Error using ''git clone'' in Git CLI.');
                 end
             elseif ~opts.localInstall
-                % download zip
-                pkg.url = handleCustomUrl(pkg.url);
+                % download zip (github .git urls are rewritten to a zipball url)
+                pkg.url = handleCustomUrl(pkg.url, pkg.releaseTag);
                 [isOk, pkg] = unzipFromUrl(pkg);
-                if (                                                                ...
-                        ~isOk                                                           ...
-                        && ~contains(pkg.url, 'github.com')                 ...
-                        && contains(pkg.url, '.git')                        ...
-                        )
-                    warning(i18n('install_add_git_ext'));
-                elseif ~isOk
-                    warning(i18n('install_download_error'));
+                if ~isOk
+                    warning('Error downloading GitHub ZIP file.');
                 end
             else % local install (using pre-existing local directory)
                 % make sure path exists
-                if ~exist(pkg.url, 'dir')
-                    warning(i18n('install_nosuchdir', pkg.url));
+                if ~isfolder(pkg.url)
+                    warning('Provided path to local directory does not exist: ''%s''', pkg.url);
                     isOk = false; return;
                 end
 
                 % copy directory to installDir
                 if ~opts.localInstallUseLocal
-                    if ~exist(pkg.url, 'dir')
-                        warning(i18n('install_404', pkg.url));
+                    if ~isfolder(pkg.url)
+                        warning('Could not find the ''%s'' directory. Try providing an absolute path.', pkg.url);
                         isOk = false; return;
                     end
                     mkdir(pkg.installDir);
                     isOk = copyfile(pkg.url, pkg.installDir);
                     if ~isOk
-                        warning(i18n('install_error_local'));
+                        warning('Error copying directory.');
                     end
                 else % no copy; just track the provided path
                     % make sure we have absolute path
-                    file=java.io.File(pkg.url);
-                    if file.isAbsolute()
-                        absPath = pkg.url;
-                    else
-                        absPath = char(file.getCanonicalPath());
-                    end
-                    if ~file.isDirectory
-                        warning(i18n('install_404', absPath));
+                    [isDir, info] = fileattrib(pkg.url);
+                    absPath = string(info.Name);
+                    if ~isDir || ~isfolder(absPath)
+                        warning('Could not find the ''%s'' directory. Try providing an absolute path.', absPath);
                         isOk = false; return;
                     else
                         pkg.installDir = absPath;
@@ -183,10 +187,10 @@ classdef PimPackage < handle
                 end
             end
             if ~isOk
-                warning(i18n('install_error', pkg.name));
+                warning('Could not install ''%s''.', pkg.name);
                 return;
             end
-            pkg.downloadDate = datestr(datetime);
+            pkg.downloadDate = datetime('now');
             pkg.mdir = findMDirOfPackage(pkg);
 
             if isOk

@@ -19,7 +19,7 @@ function url = findUrlOnFileExchange(pkg)
     % if any packages contain package name exactly, return that one
     for ii = 1:numel(response.items)
         item = response.items(ii);
-        if ~contains(lower(query), lower(item.title))
+        if contains(lower(item.title), lower(query))
             url = [item.url '?download=true'];
             return
         end

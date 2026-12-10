@@ -1,14 +1,16 @@
 function isOk = checkoutFromUrl(package)
 % git checkout from url to installDir
     isOk = true;
-    if ispc, quote = '"'; else, quote = ''''; end
+    quote = '"';
+    installDir = quote + package.installDir + quote;
     if ~(package.releaseTag == "")
-        flag = system(['git clone --depth 1 --branch ', package.releaseTag, ' ', package.url, ' ', quote, package.installDir, quote]);
+        cmd = "git clone --depth 1 --branch " + package.releaseTag + " " + package.url + " " + installDir;
     else
-        flag = system(['git clone --depth 1 ', package.url, ' ', quote, package.installDir, quote]);
+        cmd = "git clone --depth 1 " + package.url + " " + installDir;
     end
+    flag = system(char(cmd));
     if (flag ~= 0)
         isOk = false;
-        warning(i18n('checkout_error', package.url));
+        warning('Clone of URL ''%s'' failed in Git. (Is ''git'' is installed on your system?)', package.url);
     end
 end
