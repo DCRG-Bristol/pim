@@ -17,8 +17,8 @@ function pim(action, varargin)
 % the name on line 2 of the package's version.txt, or failing that the name
 % of its folder (local) or repository (url).
 %
-% version.txt has the version on line 1 and, optionally, the package's name
-% on line 2:
+% version.txt has the version on line 1 (dotted numbers only, like 1.2.0) and,
+% optionally, the package's name on line 2:
 %   0.1.0.8
 %   baff
 %

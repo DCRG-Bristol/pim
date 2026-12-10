@@ -148,7 +148,7 @@ pim identifies a package by its name (what you type to uninstall it). A package 
 baff
 ```
 
-Keeping the version on line 1 means code that reads only the first line (e.g. a `get_version` function) keeps working. The name is one word (letters, digits, `_`, `-` or `.`, starting with a letter). A file that doesn't look like this is ignored, and pim never guesses.
+Keeping the version on line 1 means code that reads only the first line (e.g. a `get_version` function) keeps working. The name is one word (letters, digits, `_`, `-` or `.`, starting with a letter). The version must be dotted numbers only, such as `1.2.0` or `0.1.0.8` (not `v1.2` or `1.2-beta`). If line 1 isn't like that, pim treats the package as having no version and no name, so `>=` checks in dependencies can't be made. A file that doesn't look like this is ignored, and pim never guesses.
 
 - When you leave the name out, a local folder is installed under the name in its `version.txt`, or failing that the folder's own name. pim tells you which it used.
 - If you do type a name that differs from the one in `version.txt`, your name is used and pim warns you. pim also warns if two installed packages go by the same name.
