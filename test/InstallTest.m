@@ -221,6 +221,21 @@ classdef InstallTest < matlab.unittest.TestCase
             tc.verifySubstring(evalc('pim freeze'), 'fallback_pkg -u')
         end
 
+        function freezeShowsVersionAndReadsBack(tc)
+            dir_ = tc.makeNamedPackage('ver_pkg', "1.2.3.0");
+            tc.addTeardown(@() pim('uninstall', 'ver_pkg', '--force'))
+            evalc("pim('install', '-u', dir_, '--force')");
+            out = evalc('pim freeze');
+            tc.verifySubstring(out, '% 1.2.3.0')
+            % the version comment must not break reading the file back
+            tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            file = fullfile(tmp.Folder, 'req.txt');
+            writelines(string(out), file)
+            plan = evalc("pim('install', '-i', file, '--dry-run')");
+            tc.verifySubstring(plan, 'ver_pkg')
+            tc.verifyThat(plan, ~matlab.unittest.constraints.ContainsSubstring('% 1.2.3.0'))
+        end
+
         function localWithoutVersionFileUsesFolderName(tc)
             dir_ = tc.makeNamedPackage('plain_pkg', "");
             tc.addTeardown(@() pim('uninstall', 'plain_pkg', '--force'))

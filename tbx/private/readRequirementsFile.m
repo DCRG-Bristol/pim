@@ -8,6 +8,8 @@ function readRequirementsFile(fileName, opts)
     cmds = {};
     for ii = 1:numel(lines)
         line = char(strtrim(string(lines{ii}))); % also strips \r from CRLF files
+        % drop a trailing "  % comment" (as written by pim freeze); a % inside quotes stays
+        line = char(strtrim(regexprep(string(line), '\s+%[^"]*$', '')));
         cmd = string(line);
 
         if strlength(cmd) == 0

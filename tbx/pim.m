@@ -228,7 +228,12 @@ function freezePackages(opts)
 % 'pim install -i <file>' installs them again
 lines = strings(0);
 for ii = 1:numel(opts.meta)
-    lines(end+1) = opts.meta(ii).toRequirementsLine(opts.installDir); %#ok<AGROW>
+    line = opts.meta(ii).toRequirementsLine(opts.installDir);
+    if opts.meta(ii).version ~= ""
+        % the installed version (from the package's version.txt); install ignores it
+        line = line + "  % " + opts.meta(ii).version;
+    end
+    lines(end+1) = line; %#ok<AGROW>
 end
 
 if opts.outFile == ""
