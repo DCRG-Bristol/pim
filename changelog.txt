@@ -18,6 +18,7 @@ and this project adheres to [Explicit Versioning](https://github.com/exadra37-ve
 - [3.0.0] - package dependencies: a package can list what it needs in requirements.txt (same format as pim install -i; name, name>=version, owner/name, -u, -t). pim install installs what is missing (nested ones too) and warns about installed copies that are older than asked or at another tag; a package already installed is never replaced, and matches by pim name, version.txt name, ignoring case and any owner/ prefix; pim init warns about unmet needs; uninstall says what needs the package
 - [3.0.0] - pim remembers each package's version (line 1 of version.txt) and shows it in update, uninstall and "already installed" messages
 - [3.0.0] - installing a package that is already installed now says so, and warns if it is installed at a different tag than requested (use --force to replace)
+- [3.0.0] - pim version shows which version of pim is installed, and plain pim shows it above the help (read from the toolbox's resources/mpackage.json, or version.txt in a checkout of the repository). Plain pim also printed the package overview instead of the usage text on R2026b; it now prints the usage
 - [3.0.0] - PIM_INSTALL_DIR and PIM_PREF_GROUP environment variables (override default install dir / prefs group)
 - [3.0.0] - class-based tests (test/InstallTest, MetadataTest) visible in the Test Browser, run in a sandboxed prefs group and install dir
 - [2.2.1] - pim clear to uninstall everything

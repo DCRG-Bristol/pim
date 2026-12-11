@@ -10,6 +10,7 @@ function pim(action, varargin)
 %   'update'    reinstalls the latest version of a package (or of all packages)
 %   'freeze'    list all installed packages, as a requirements file
 %   'clear'     uninstalls all packages
+%   'version'   shows which version of pim is installed
 %
 % If ACTION is one of 'search', 'install', or 'uninstall', then you must
 % provide a package NAME as the next argument (e.g., 'matlab2tikz'). The one
@@ -90,9 +91,14 @@ function pim(action, varargin)
 % web('https://github.com/mobeets/mpm')">the pim Github page</a>.
 %
 
-% print help info if no arguments were provided
+% no arguments: say which version this is, then print the help
 if nargin < 1
-    help pim;
+    fprintf('%s\n\n', versionText());
+    help(which('pim')); % ('help pim' can show the package overview instead of this text)
+    return;
+end
+if (ischar(action) || isstring(action)) && any(strcmpi(action, ["version" "--version"]))
+    fprintf('%s\n', versionText());
     return;
 end
 
@@ -137,6 +143,15 @@ switch lower(opts.action)
 end
 end
 
+
+function text = versionText()
+v = pimutil.pimVersion();
+if v == ""
+    text = "pim (version unknown)";
+else
+    text = "pim " + v;
+end
+end
 
 %% actions
 

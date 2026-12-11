@@ -14,6 +14,7 @@ Download/clone this repo and add it to your Matlab path. To persevre this after 
 - `pim freeze`: lists all packages currently installed, as a requirements file
 - `pim init`: adds all installed packages to path (run when Matlab starts up)
 - `pim clear`: clears all installed packages
+- `pim version`: shows which version of pim you have (plain `pim` shows it above the help)
 
 ## More details
 
